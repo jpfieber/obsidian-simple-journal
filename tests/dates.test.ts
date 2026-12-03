@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   compareDayKeys,
+  DEFAULT_CUSTOM_FILENAME_FORMAT,
   dayKey,
   formatCreatedProperty,
   formatDateTimeLocalValue,
@@ -10,6 +11,7 @@ import {
   formatTime,
   parseDateTimeLocalValue,
   parseEntryFilename,
+  sanitizeCustomFilenameFormat,
 } from "../src/utils/dates";
 
 // 12 August 2026 is a Wednesday. Local time, so formatting is deterministic.
@@ -183,6 +185,41 @@ describe("filename formats", () => {
 
   it("formats the compact shape", () => {
     expect(formatEntryFilename(at, "compact")).toBe("20260909_182957");
+  });
+
+  it("formats and parses a custom Moment shape with collision suffixes", () => {
+    const format = "YYYYMMDD-HHmmss";
+    const stem = formatEntryFilename(at, "custom", format);
+
+    expect(stem).toBe("20260909-182957");
+    expect(parseEntryFilename(stem, [format])).toEqual({
+      date: at,
+      collision: 1,
+      format: "custom",
+      customFormat: format,
+    });
+    expect(parseEntryFilename(`${stem}-3`, [format])).toEqual({
+      date: at,
+      collision: 3,
+      format: "custom",
+      customFormat: format,
+    });
+  });
+
+  it("accepts the default custom format and rejects unsafe or incomplete formats", () => {
+    expect(sanitizeCustomFilenameFormat(DEFAULT_CUSTOM_FILENAME_FORMAT))
+      .toBe(DEFAULT_CUSTOM_FILENAME_FORMAT);
+    for (const invalid of [
+      "",
+      "YYYY/MM/DD-HH-mm-ss",
+      "DD-MM-YYYY-HH-mm-ss",
+      "Y-MM-DD-HH-mm-ss",
+      "YYYY-MM-DD-HH-mm",
+      "YYYY-MM-DD",
+      "YYYY-MM-DD-HH-mm-ss.",
+    ]) {
+      expect(sanitizeCustomFilenameFormat(invalid)).toBeNull();
+    }
   });
 
   it("parses the compact shape, with and without a collision suffix", () => {

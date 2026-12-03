@@ -881,7 +881,13 @@ describe("entry folder layouts", () => {
  * See CLAUDE.md § Filename formats and § The date property.
  */
 describe("filename format and date property settings", () => {
-  function setupWith(options: { format?: EntryFilenameFormat; property?: string; layout?: EntryFolderLayout }) {
+  function setupWith(options: {
+    format?: EntryFilenameFormat;
+    property?: string;
+    layout?: EntryFolderLayout;
+    customFormat?: string;
+    previousCustomFormats?: string[];
+  }) {
     const fake = createFakeApp();
     const repo = new EntryRepository(
       fake as unknown as App,
@@ -889,6 +895,10 @@ describe("filename format and date property settings", () => {
       () => options.layout ?? "year-month",
       () => options.format ?? "dashed",
       () => options.property ?? "created",
+      undefined,
+      undefined,
+      () => options.customFormat ?? "YYYY-MM-DD-HH-mm-ss",
+      () => options.previousCustomFormats ?? [],
     );
     return { fake, repo };
   }
@@ -899,6 +909,17 @@ describe("filename format and date property settings", () => {
     const { repo } = setupWith({ format: "compact" });
     const file = await repo.createEntry(at);
     expect(file.path).toBe("Journal/2026/09/20260909_182957.md");
+  });
+
+  it("creates custom names and orders same-second collisions newest first", async () => {
+    const { repo } = setupWith({ format: "custom", customFormat: "YYYYMMDD_HHmmss" });
+    const first = await repo.createEntry(at, "First");
+    const second = await repo.createEntry(at, "Second");
+
+    expect(first.path).toBe("Journal/2026/09/20260909_182957.md");
+    expect(second.path).toBe("Journal/2026/09/20260909_182957-2.md");
+    expect(repo.listEntries().map((entry) => entry.file.path)).toEqual([second.path, first.path]);
+    expect(repo.entryFor(second)?.collision).toBe(2);
   });
 
   it("suffixes a same-second compact collision rather than overwriting", async () => {
@@ -971,6 +992,25 @@ describe("filename format and date property settings", () => {
     await repo.renameEntryToMatch(file, at);
 
     expect(file.path).toBe("Journal/2026/09/20260909_182957.md");
+  });
+
+  it("converts an entry named with a previous custom format", async () => {
+    const { fake, repo } = setupWith({
+      format: "custom",
+      customFormat: "YYYY-MM-DD_HH-mm-ss",
+      previousCustomFormats: ["YYYYMMDD-HHmmss"],
+    });
+    const file = fake.vault.addFile(
+      "Journal/2026/09/20260909-182957.md",
+      `---\ncreated: "${at.toISOString()}"\n---\nText`,
+    );
+    fake.metadataCache.frontmatter.set(file.path, { created: at.toISOString() });
+
+    const plan = repo.planReorganize();
+    expect(plan.moves).toHaveLength(1);
+    await repo.reorganizeEntries(plan);
+
+    expect(file.path).toBe("Journal/2026/09/2026-09-09_18-29-57.md");
   });
 
   it("treats a compact-named file as an entry it manages even under the dashed setting", async () => {

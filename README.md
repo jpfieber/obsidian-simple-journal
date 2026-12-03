@@ -272,10 +272,13 @@ Picking a preset offers to move existing entries; for Custom, use **Update
 existing entries** after finishing the format. See **Storage** above.
 
 **Filename format** — how new entries are named: `2026-08-12-17-23-41.md` (the
-default) or `20260812_172341.md`, for a vault whose other tools already use
-the second. Both are recognised as entries whatever you pick, so switching
-renames nothing by itself. Existing entries are renamed when you change their
-time, or all at once with **Update existing entries** below.
+default), `20260812_172341.md`, or **Custom**. Custom reveals a Moment format
+field with a live preview, defaulting to `YYYY-MM-DD-HH-mm-ss`. The format
+must keep the full date and time through seconds, begin with a four-digit
+year, and produce a safe filename. All current and previously used formats
+remain recognized, so switching renames nothing by itself. Existing entries
+are renamed when you change their time, or all at once with **Update existing
+entries** below.
 
 **Date property** — the frontmatter property that holds an entry's date and
 time. Defaults to `created`. If another tool already writes something else

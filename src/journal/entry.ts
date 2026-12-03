@@ -3,6 +3,8 @@ import type { TFile } from "obsidian";
 export interface JournalEntry {
   file: TFile;
   created: Date;
+  /** Collision suffix parsed from a custom filename, when greater than one. */
+  collision?: number;
   /**
    * Every tag on the entry, `#` stripped — inline and frontmatter alike, in
    * no particular order. Resolved by `entryTags.ts`; see its doc for why the

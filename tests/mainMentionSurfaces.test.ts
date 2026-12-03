@@ -87,6 +87,8 @@ function setup(entryCount = 2): Setup {
     customFolderFormat: "YYYY/YYYY-MM/YYYY-MM-DD_ddd",
     previousCustomFolderFormats: [],
     entryFilenames: "dashed",
+    customFilenameFormat: "YYYY-MM-DD-HH-mm-ss",
+    previousCustomFilenameFormats: [],
     dateProperty: "created",
     showMentionsUnderNotes: true,
     mentionsSidebar: false,

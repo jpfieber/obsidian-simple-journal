@@ -9,6 +9,8 @@ import { DEFAULT_DATE_PROPERTY } from "../journal/markdownDoc";
 import {
   DEFAULT_ENTRY_FILENAME_FORMAT,
   ENTRY_FILENAME_FORMATS,
+  DEFAULT_CUSTOM_FILENAME_FORMAT,
+  sanitizeCustomFilenameFormat,
   type EntryFilenameFormat,
 } from "../utils/dates";
 
@@ -36,6 +38,8 @@ export interface JournalSettings {
    * and renames nothing on its own.
    */
   entryFilenames: EntryFilenameFormat;
+  customFilenameFormat: string;
+  previousCustomFilenameFormats: string[];
   /**
    * The frontmatter property holding an entry's date and time — `created`
    * unless the user's other tooling already uses that name for something
@@ -83,6 +87,8 @@ export const DEFAULT_SETTINGS: JournalSettings = {
   customFolderFormat: DEFAULT_CUSTOM_FOLDER_FORMAT,
   previousCustomFolderFormats: [],
   entryFilenames: DEFAULT_ENTRY_FILENAME_FORMAT,
+  customFilenameFormat: DEFAULT_CUSTOM_FILENAME_FORMAT,
+  previousCustomFilenameFormats: [],
   dateProperty: DEFAULT_DATE_PROPERTY,
   showMentionsUnderNotes: false,
   mentionsSidebar: false,
@@ -153,6 +159,12 @@ export function sanitizeSettings(stored: unknown): JournalSettings {
   if (!isFilenameFormat(settings.entryFilenames)) {
     settings.entryFilenames = DEFAULT_SETTINGS.entryFilenames;
   }
+  settings.customFilenameFormat = sanitizeCustomFilenameFormat(settings.customFilenameFormat) ??
+    DEFAULT_SETTINGS.customFilenameFormat;
+  settings.previousCustomFilenameFormats = Array.isArray(raw.previousCustomFilenameFormats)
+    ? [...new Set(raw.previousCustomFilenameFormats.map(sanitizeCustomFilenameFormat)
+      .filter((format): format is string => format !== null))]
+    : [];
 
   settings.dateProperty = sanitizeDateProperty(settings.dateProperty) ?? DEFAULT_SETTINGS.dateProperty;
 

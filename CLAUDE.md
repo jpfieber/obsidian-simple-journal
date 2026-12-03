@@ -192,9 +192,10 @@ Example:
 Journal/2026/08/2026-08-12-17-23-41.md
 ```
 
-The filename is one of two fixed shapes, see `## Filename formats` below. The
-nesting is: see `## Entry folders` below, which is the "must be configurable
-later" this section promised.
+The filename is one of two built-in shapes or a constrained Custom Moment
+format, see `## Filename formats` below. The nesting is: see `## Entry
+folders` below, which is the "must be configurable later" this section
+promised.
 
 Avoid filenames based on journal text.
 
@@ -264,52 +265,64 @@ the journal folder's own root is not somewhere.
 
 ## Filename formats
 
-Two shapes, one setting (`entryFilenames`), defaulting to the original so an
-upgraded journal changes nothing:
+Two built-in shapes and Custom, one setting (`entryFilenames`), defaulting to
+the original so an upgraded journal changes nothing:
 
 ```text
 dashed    2026-08-12-17-23-41.md
 compact   20260812_172341.md
+custom    YYYYMMDD_HHmmss.md (example custom format)
 ```
 
 `compact` exists because a user's other tools already name notes that way, and
 a journal whose new entries are named differently from the rest of the vault
 is a cost the user pays every time they look at a folder.
 
-**Fixed filename shapes, and with an entry
-rule.** A shape is admitted only if it carries the full date and time to the
-second, puts the year first, uses only characters every platform accepts in a
-filename, cannot be mistaken for another admitted shape, leaves the `-N`
-collision suffix unambiguous, and is not something a person types by hand.
-Those are exactly the properties the `dashed` shape already had and the rest
-of the plugin leans on: the filename is the second source of an entry's date,
-the collision suffix orders same-second entries, and the name is what answers
-"is this ours". A third shape is added only when someone asks for it, and
-only if it passes all six.
+**Custom uses Moment syntax, like Daily notes and Periodic Notes.** Selecting
+it reveals `Custom filename format`, with a live preview and a
+format-reference link. `customFilenameFormat` defaults to
+`YYYY-MM-DD-HH-mm-ss`. Use Obsidian's public `moment` export, not a bespoke
+token parser. Refuse an empty format, a format that does not begin with a
+four-digit year or preserve every date/time component through seconds, and
+outputs containing a path separator, platform-invalid character, or a name
+longer than the platform limit. Retain the last valid setting while the user
+types, and validate on load and before writing.
 
-**Reading is format-blind; writing follows the setting.** `parseEntryFilename`
-recognises every admitted shape regardless of the setting, so a journal holding
-both is not a broken state, and switching the setting orphans nothing. For the
-same reason **a shape is never removed** once admitted: entries named with it
-would stop being recognised.
+**The filename rule still has to hold.** Every admitted name carries the full
+date and time to the second, puts the year first, uses characters accepted in
+a filename on every target platform, and leaves the `-N` collision suffix
+unambiguous. Those are the properties the rest of the plugin leans on: the
+filename is the second source of an entry's date, the collision suffix orders
+same-second entries, and the name is what answers "is this ours". Custom
+formats expand how the timestamp is written, not what the filename means.
+
+Previously saved formats are retained in `previousCustomFilenameFormats`,
+validated on load and not exposed as another setting. Strict Moment parsing
+and a formatting round trip recognize names made by current and previous
+formats after a format change.
+
+**Reading is format-blind; writing follows the setting.**
+`parseEntryFilename` recognizes both built-in shapes and every current or
+previously used custom format regardless of the selected setting, so a journal
+holding multiple formats is not a broken state and switching the setting
+orphans nothing.
 
 **Changing the setting renames nothing.** `createEntry` uses it, and so does
 `renameEntryToMatch` after a corrected timestamp — current setting plus
 corrected date, the rule `## Entry folders` already uses for the folder. Under
 `compact`, correcting an entry named `2026-08-12-…` renames it to
-`20260812_…`. Everything else is converted only by
+`20260812_…`; under Custom, it uses the current Moment format. Everything else is converted only by
 `Update existing journal entries`, after its preview and confirmation (see
 `## Updating existing entries`). That conversion changes the shape and nothing
 else: the timestamp is the one already in the name, never re-derived from the
 date property, and a collision suffix is kept so same-second entries keep their
 order.
 
-Because `compact` is recognised whatever the setting says, a
-`YYYYMMDD_HHmmss[-N].md` file that a user's other tooling put in the journal
-folder is an entry the plugin manages: a time correction renames it and
-reorganizing may move its folder, with the same preview, confirmation and
-link-following as any other entry. That is the point of the shape, not a side
-effect of it.
+Because every admitted shape is recognized whatever the setting says, a
+timestamp filename that a user's other tooling put in the journal folder is an
+entry the plugin manages: a time correction renames it and reorganizing may
+move its folder, with the same preview, confirmation and link-following as any
+other entry. That is the point of the shape, not a side effect of it.
 
 ## Updating existing entries
 
@@ -1470,6 +1483,7 @@ itself rather than gating an optional surface — see `# Storage Model`'s
 Entry folders
 Custom format (shown only for Custom)
 Filename format
+Custom filename format (shown only for Custom)
 Date property
 ```
 
@@ -1494,8 +1508,8 @@ there or it is not validated at all.
 
 Potential future settings. `Folder pattern` and `Filename pattern` are struck
 through rather than removed: they were answered by `Entry folders` and
-`Filename format`, fixed shapes instead of a format string, and the reasoning
-for that narrowing is in `# Storage Model`:
+`Filename format`, the two built-in shapes plus a constrained Custom Moment
+format, and the reasoning for its admission rules is in `# Storage Model`:
 
 ```text
 ~~Folder pattern~~ → Entry folders, done
@@ -1975,9 +1989,10 @@ Still NOT to implement:
 * activity heatmaps — the calendar marks which days hold entries, deliberately
   as a plain dot; density shading is a different feature and remains out
 * multiple journals
-* a filename pattern language. `Entry folders` supports three presets and
-  a Custom Moment format; `Filename format` remains two fixed shapes. A new
-  filename shape must pass the admission rule in `## Filename formats`
+* an unrestricted filename pattern language. `Entry folders` supports three
+  presets and a Custom Moment format; `Filename format` supports two built-in
+  shapes and a constrained Custom Moment format. Custom filename formats must
+  pass the admission rule in `## Filename formats`
 * encryption
 * sync
 * templates

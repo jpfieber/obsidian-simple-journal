@@ -3,6 +3,8 @@ import { parseEntryFilename } from "../utils/dates";
 export interface EntryDateSource {
   /** Filename without extension. */
   basename: string;
+  /** Current and historical custom filename formats accepted by the journal. */
+  customFilenameFormats?: readonly string[];
   /** File creation time in milliseconds, from TFile.stat.ctime. */
   ctime: number;
   /** Raw `created` frontmatter value, whatever the metadata cache produced. */
@@ -95,7 +97,7 @@ export function resolveEntryDate(source: EntryDateSource): Date {
   const fromProperty = fromCreatedProperty(source.created);
   if (fromProperty) return fromProperty;
 
-  const fromFilename = parseEntryFilename(source.basename);
+  const fromFilename = parseEntryFilename(source.basename, source.customFilenameFormats);
   if (fromFilename) return fromFilename.date;
 
   if (Number.isFinite(source.ctime)) return new Date(source.ctime);

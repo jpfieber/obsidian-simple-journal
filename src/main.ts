@@ -35,6 +35,8 @@ export default class JournalEntriesPlugin extends Plugin {
       () => this.settings.dateProperty,
       () => this.settings.customFolderFormat,
       () => this.settings.previousCustomFolderFormats,
+      () => this.settings.customFilenameFormat,
+      () => this.settings.previousCustomFilenameFormats,
     );
     this.editorFactory = createEntryEditorFactory(this.app);
 

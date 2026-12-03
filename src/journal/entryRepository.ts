@@ -16,6 +16,7 @@ import {
 } from "./markdownDoc";
 import { sortEntries, sliceBefore } from "../services/entryIndex";
 import {
+  DEFAULT_CUSTOM_FILENAME_FORMAT,
   DEFAULT_ENTRY_FILENAME_FORMAT,
   formatCreatedProperty,
   formatEntryFilename,
@@ -145,10 +146,16 @@ export class EntryRepository {
     private readonly getDateProperty: () => string = () => DEFAULT_DATE_PROPERTY,
     private readonly getCustomFolderFormat: () => string = () => DEFAULT_CUSTOM_FOLDER_FORMAT,
     private readonly getPreviousCustomFolderFormats: () => readonly string[] = () => [],
+    private readonly getCustomFilenameFormat: () => string = () => DEFAULT_CUSTOM_FILENAME_FORMAT,
+    private readonly getPreviousCustomFilenameFormats: () => readonly string[] = () => [],
   ) {}
 
   private get customFolderFormats(): readonly string[] {
     return [this.getCustomFolderFormat(), ...this.getPreviousCustomFolderFormats()];
+  }
+
+  private get customFilenameFormats(): readonly string[] {
+    return [...new Set([this.getCustomFilenameFormat(), ...this.getPreviousCustomFilenameFormats()])];
   }
 
   /** The configured journal root: trimmed, defaulted, NFC-normalized. */
@@ -262,13 +269,20 @@ export class EntryRepository {
     // property — the configured one alone, with no fallback to `created`
     // (CLAUDE.md § The date property).
     const cache = this.app.metadataCache.getFileCache(file);
+    const parsedFilename = parseEntryFilename(file.basename, this.customFilenameFormats);
     const created = resolveEntryDate({
       basename: file.basename,
+      customFilenameFormats: this.customFilenameFormats,
       ctime: file.stat.ctime,
       created: cache?.frontmatter?.[this.getDateProperty()],
     });
 
-    return { file, created, tags: resolveTags(cache) };
+    return {
+      file,
+      created,
+      ...(parsedFilename && parsedFilename.collision > 1 ? { collision: parsedFilename.collision } : {}),
+      tags: resolveTags(cache),
+    };
   }
 
   /**
@@ -329,7 +343,7 @@ export class EntryRepository {
     const folder = entryFolderPath(this.resolveFolder().resolved, at, this.getLayout(), this.getCustomFolderFormat());
     await this.ensureFolder(folder);
 
-    const stem = formatEntryFilename(at, this.getFilenameFormat());
+    const stem = formatEntryFilename(at, this.getFilenameFormat(), this.getCustomFilenameFormat());
     const frontmatter = `---\n${this.getDateProperty()}: "${formatCreatedProperty(at)}"\n---\n`;
     const contents = frontmatter + body;
 
@@ -444,7 +458,7 @@ export class EntryRepository {
    * depending on filenames anywhere else.
    */
   async renameEntryToMatch(file: TFile, at: Date): Promise<TFile> {
-    if (!parseEntryFilename(file.basename)) return file;
+    if (!parseEntryFilename(file.basename, this.customFilenameFormats)) return file;
 
     const root = this.resolveFolder().resolved;
     const lastSlash = file.path.lastIndexOf("/");
@@ -453,7 +467,7 @@ export class EntryRepository {
       ? entryFolderPath(root, at, this.getLayout(), this.getCustomFolderFormat())
       : currentFolder;
 
-    const stem = formatEntryFilename(at, this.getFilenameFormat());
+    const stem = formatEntryFilename(at, this.getFilenameFormat(), this.getCustomFilenameFormat());
     const targetPath = entryPath(folder, stem);
 
     if (targetPath === file.path) return file;
@@ -596,7 +610,7 @@ export class EntryRepository {
    * re-checks the raw text before trusting it — see `addDateProperty`.
    */
   private lacksDateProperty(file: TFile): boolean {
-    if (!parseEntryFilename(file.basename)) return false;
+    if (!parseEntryFilename(file.basename, this.customFilenameFormats)) return false;
     const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
     return !(frontmatter && this.getDateProperty() in frontmatter);
   }
@@ -624,7 +638,7 @@ export class EntryRepository {
     layout: EntryFolderLayout,
     format: EntryFilenameFormat,
   ): string | null {
-    const parsed = parseEntryFilename(file.basename);
+    const parsed = parseEntryFilename(file.basename, this.customFilenameFormats);
     if (!parsed) return null;
 
     const lastSlash = file.path.lastIndexOf("/");
@@ -636,10 +650,12 @@ export class EntryRepository {
     // as a parameter rather than asking again is what stops a plan from
     // resolving every entry twice; it is not a second reading of the question.
     const folder = entryFolderPath(root, created, layout, this.getCustomFolderFormat());
+    const sameFormat = parsed.format === format &&
+      (format !== "custom" || parsed.customFormat === this.getCustomFilenameFormat());
     const stem =
-      parsed.format === format
+      sameFormat
         ? file.basename
-        : formatEntryFilename(parsed.date, format) +
+        : formatEntryFilename(parsed.date, format, this.getCustomFilenameFormat()) +
           (parsed.collision > 1 ? `-${parsed.collision}` : "");
     if (folder === currentFolder && stem === file.basename) return null;
 
@@ -806,7 +822,7 @@ export class EntryRepository {
    * stays exactly as it was: it may belong to another tool.
    */
   private async addDateProperty(file: TFile): Promise<void> {
-    const parsed = parseEntryFilename(file.basename);
+    const parsed = parseEntryFilename(file.basename, this.customFilenameFormats);
     if (!parsed) throw new AlreadyDated();
     const key = this.getDateProperty();
 

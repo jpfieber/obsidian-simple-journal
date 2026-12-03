@@ -25,6 +25,16 @@ describe("resolveEntryDate", () => {
     expect(resolveEntryDate(base).getTime()).toBe(filenameDate.getTime());
   });
 
+  it("falls back to a known custom filename format", () => {
+    const date = new Date(2026, 8, 9, 18, 29, 57);
+    const result = resolveEntryDate({
+      basename: "20260909-182957-2",
+      customFilenameFormats: ["YYYYMMDD-HHmmss"],
+      ctime: ctimeDate.getTime(),
+    });
+    expect(result.getTime()).toBe(date.getTime());
+  });
+
   it("falls back to the filename when created is malformed", () => {
     expect(resolveEntryDate({ ...base, created: "not a date" }).getTime()).toBe(
       filenameDate.getTime(),

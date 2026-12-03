@@ -3403,7 +3403,13 @@ export class JournalView extends ItemView {
     // reposition, and nothing may rely on it: the entry's chips read the
     // metadata cache live, and `changeEntryTime` re-resolves rather than
     // carrying this array over.
-    rendered.entry = { file, created, tags: [] };
+    const indexedEntry = this.plugin.repository.entryFor(file);
+    rendered.entry = {
+      file,
+      created,
+      ...(indexedEntry?.collision ? { collision: indexedEntry.collision } : {}),
+      tags: [],
+    };
     rendered.el.dataset.path = file.path;
     rendered.el.removeClass("journal-entry-composer");
     // Reveal the actions button now that there's a file for it to act on

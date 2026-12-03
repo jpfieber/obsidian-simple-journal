@@ -1,3 +1,5 @@
+import { moment } from "obsidian";
+
 /**
  * The filename shapes an entry may be written in. See CLAUDE.md § Filename
  * formats: fixed shapes rather than a pattern language, each admitted only if
@@ -5,13 +7,14 @@
  * never removed once admitted — `parseEntryFilename` must keep recognising
  * entries already named with it.
  */
-export type EntryFilenameFormat = "dashed" | "compact";
+export type EntryFilenameFormat = "dashed" | "compact" | "custom";
 
 /** What every existing journal already uses, so an upgrade changes nothing. */
 export const DEFAULT_ENTRY_FILENAME_FORMAT: EntryFilenameFormat = "dashed";
+export const DEFAULT_CUSTOM_FILENAME_FORMAT = "YYYY-MM-DD-HH-mm-ss";
 
 /** Every format, in the order the settings dropdown offers them. */
-export const ENTRY_FILENAME_FORMATS: readonly EntryFilenameFormat[] = ["dashed", "compact"];
+export const ENTRY_FILENAME_FORMATS: readonly EntryFilenameFormat[] = ["dashed", "compact", "custom"];
 
 // One expression per shape, each capturing year, month, day, hour, minute,
 // second and the optional collision suffix in that order. The shapes cannot
@@ -20,6 +23,53 @@ const ENTRY_FILENAME_RES: readonly (readonly [EntryFilenameFormat, RegExp])[] = 
   ["dashed", /^(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})(?:-([1-9]\d*))?$/],
   ["compact", /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:-([1-9]\d*))?$/],
 ];
+
+const INVALID_FILENAME_CHARS = /[\\/:*?"<>|\p{Cc}]/u;
+
+function safeFilename(stem: string): boolean {
+  return stem !== "" && stem !== "." && stem !== ".." &&
+    !INVALID_FILENAME_CHARS.test(stem) && !/[. ]$/.test(stem) &&
+    new TextEncoder().encode(`${stem}-100.md`).length <= 255;
+}
+
+function sameSecond(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate() &&
+    a.getHours() === b.getHours() &&
+    a.getMinutes() === b.getMinutes() &&
+    a.getSeconds() === b.getSeconds();
+}
+
+/** Returns the trimmed Moment format, or null unless it names a safe full timestamp. */
+export function sanitizeCustomFilenameFormat(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "" || value.length > 200) return null;
+  const format = value.trim();
+  if (!format.startsWith("YYYY")) return null;
+  const base = new Date(2026, 2, 5, 9, 7, 3);
+  const probes = [
+    base,
+    new Date(2027, 2, 5, 9, 7, 3),
+    new Date(2026, 3, 5, 9, 7, 3),
+    new Date(2026, 2, 6, 9, 7, 3),
+    new Date(2026, 2, 5, 10, 7, 3),
+    new Date(2026, 2, 5, 9, 8, 3),
+    new Date(2026, 2, 5, 9, 7, 4),
+  ];
+  const baseOutput = moment(base).format(format);
+
+  if (!baseOutput.startsWith(String(base.getFullYear())) || !safeFilename(baseOutput)) return null;
+
+  for (const date of probes) {
+    const output = moment(date).format(format);
+    const parsed = moment(output, format, true);
+    if (!safeFilename(output) || !parsed.isValid() || parsed.format(format) !== output) return null;
+    if (!sameSecond(parsed.toDate(), date)) return null;
+    if (date !== base && output === baseOutput) return null;
+  }
+
+  return format;
+}
 
 function pad(value: number, length = 2): string {
   return String(value).padStart(length, "0");
@@ -34,6 +84,7 @@ function daysInMonth(year: number, month: number): number {
 export function formatEntryFilename(
   date: Date,
   format: EntryFilenameFormat = DEFAULT_ENTRY_FILENAME_FORMAT,
+  customFormat = DEFAULT_CUSTOM_FILENAME_FORMAT,
 ): string {
   const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())];
   const time = [pad(date.getHours()), pad(date.getMinutes()), pad(date.getSeconds())];
@@ -43,6 +94,13 @@ export function formatEntryFilename(
       return [...day, ...time].join("-");
     case "compact":
       return `${day.join("")}_${time.join("")}`;
+    case "custom": {
+      const validated = sanitizeCustomFilenameFormat(customFormat);
+      if (validated === null) throw new Error("Invalid custom entry filename format");
+      const stem = moment(date).format(validated);
+      if (!safeFilename(stem)) throw new Error("Custom entry filename format produced an invalid name");
+      return stem;
+    }
   }
 }
 
@@ -52,6 +110,8 @@ export interface ParsedEntryFilename {
   collision: number;
   /** Which admitted shape the name is in. */
   format: EntryFilenameFormat;
+  /** The custom format that parsed this name, when `format` is `custom`. */
+  customFormat?: string;
 }
 
 /**
@@ -66,7 +126,10 @@ export interface ParsedEntryFilename {
  * callers that need the exact instant should prefer the `created` property,
  * which carries an explicit offset and round-trips exactly.
  */
-export function parseEntryFilename(basename: string): ParsedEntryFilename | null {
+export function parseEntryFilename(
+  basename: string,
+  customFormats: readonly string[] = [],
+): ParsedEntryFilename | null {
   let match: RegExpExecArray | null = null;
   let format: EntryFilenameFormat = DEFAULT_ENTRY_FILENAME_FORMAT;
   for (const [candidate, re] of ENTRY_FILENAME_RES) {
@@ -76,7 +139,31 @@ export function parseEntryFilename(basename: string): ParsedEntryFilename | null
       break;
     }
   }
-  if (!match) return null;
+  if (!match) {
+    const parseCustom = (name: string, format: string): Date | null => {
+      if (!safeFilename(name)) return null;
+      const parsed = moment(name, format, true);
+      return parsed.isValid() && parsed.format(format) === name ? parsed.toDate() : null;
+    };
+
+    for (const customFormat of customFormats) {
+      const date = parseCustom(basename, customFormat);
+      if (date) return { date, collision: 1, format: "custom", customFormat };
+
+      const collisionMatch = /^(.*)-([1-9]\d*)$/.exec(basename);
+      if (!collisionMatch) continue;
+      const collisionDate = parseCustom(collisionMatch[1], customFormat);
+      if (collisionDate) {
+        return {
+          date: collisionDate,
+          collision: Number(collisionMatch[2]),
+          format: "custom",
+          customFormat,
+        };
+      }
+    }
+    return null;
+  }
 
   const [, year, month, day, hour, minute, second, collision] = match;
   const yearNum = Number(year);

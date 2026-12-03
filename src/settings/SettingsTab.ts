@@ -14,13 +14,19 @@ import {
   sanitizeCustomFolderFormat,
   type EntryFolderLayout,
 } from "../journal/folderLayout";
-import { ENTRY_FILENAME_FORMATS, type EntryFilenameFormat } from "../utils/dates";
+import {
+  DEFAULT_CUSTOM_FILENAME_FORMAT,
+  ENTRY_FILENAME_FORMATS,
+  sanitizeCustomFilenameFormat,
+  type EntryFilenameFormat,
+} from "../utils/dates";
 
 /** The control keys this tab declares. */
 const FOLDER_KEY = "journalFolder";
 const LAYOUT_KEY = "entryFolders";
 const CUSTOM_FORMAT_KEY = "customFolderFormat";
 const FILENAME_KEY = "entryFilenames";
+const CUSTOM_FILENAME_FORMAT_KEY = "customFilenameFormat";
 const PROPERTY_KEY = "dateProperty";
 const UNDER_NOTES_KEY = "showMentionsUnderNotes";
 const SIDEBAR_KEY = "mentionsSidebar";
@@ -59,6 +65,7 @@ const FILENAME_DESC =
 const FILENAME_OPTIONS: Record<EntryFilenameFormat, string> = {
   dashed: "2026-08-12-17-23-41",
   compact: "20260812_172341",
+  custom: "Custom",
 };
 
 function isFilenameKey(value: unknown): value is EntryFilenameFormat {
@@ -124,6 +131,8 @@ export class JournalSettingsTab extends PluginSettingTab {
 
   private pendingCustomFormat = "";
   private customFormatRow: Setting | null = null;
+  private pendingCustomFilenameFormat = "";
+  private customFilenameFormatRow: Setting | null = null;
 
   private readonly commitCustomFormat = debounce(
     () => {
@@ -134,6 +143,23 @@ export class JournalSettingsTab extends PluginSettingTab {
         this.plugin.settings.customFolderFormat,
       ])];
       this.plugin.settings.customFolderFormat = format;
+      void this.plugin.saveSettings().then(() => this.refreshUpdateButton());
+    },
+    500,
+    true,
+  );
+
+  private readonly commitCustomFilenameFormat = debounce(
+    () => {
+      const format = sanitizeCustomFilenameFormat(this.pendingCustomFilenameFormat);
+      if (format === null || format === this.plugin.settings.customFilenameFormat) return;
+      if (this.plugin.settings.entryFilenames === "custom") {
+        this.plugin.settings.previousCustomFilenameFormats = [...new Set([
+          ...this.plugin.settings.previousCustomFilenameFormats,
+          this.plugin.settings.customFilenameFormat,
+        ])];
+      }
+      this.plugin.settings.customFilenameFormat = format;
       void this.plugin.saveSettings().then(() => this.refreshUpdateButton());
     },
     500,
@@ -206,7 +232,17 @@ export class JournalSettingsTab extends PluginSettingTab {
    * reorganizing never renames (CLAUDE.md § Filename formats).
    */
   private setFilenameFormat(value: EntryFilenameFormat): void {
+    if (this.plugin.settings.entryFilenames === "custom" && value !== "custom") {
+      this.plugin.settings.previousCustomFilenameFormats = [...new Set([
+        ...this.plugin.settings.previousCustomFilenameFormats,
+        this.plugin.settings.customFilenameFormat,
+      ])];
+    }
     this.plugin.settings.entryFilenames = value;
+    if (requireApiVersion("1.13.0")) this.update();
+    else if (this.customFilenameFormatRow) {
+      this.customFilenameFormatRow.settingEl.hidden = value !== "custom";
+    }
     void this.plugin.saveSettings().then(() => this.refreshUpdateButton());
   }
 
@@ -251,6 +287,37 @@ export class JournalSettingsTab extends PluginSettingTab {
     updatePreview(this.plugin.settings.customFolderFormat);
   }
 
+  private renderCustomFilenameFormat(setting: Setting): void {
+    this.customFilenameFormatRow = setting;
+    setting.settingEl.hidden = this.plugin.settings.entryFilenames !== "custom";
+    setting.setDesc("");
+    const reference = setting.descEl.createEl("a");
+    reference.href = "https://momentjs.com/docs/#/displaying/format/";
+    reference.textContent = "Format reference";
+    reference.target = "_blank";
+    reference.rel = "noopener noreferrer";
+    const preview = setting.descEl.createDiv();
+    const updatePreview = (value: string) => {
+      const format = sanitizeCustomFilenameFormat(value);
+      preview.textContent = format === null
+        ? "Invalid filename format. The last valid format is still in use."
+        : `Preview: ${moment().format(format)}.md`;
+    };
+    setting.addText((text) => {
+      text.setPlaceholder(DEFAULT_CUSTOM_FILENAME_FORMAT)
+        .setValue(this.plugin.settings.customFilenameFormat)
+        .onChange((value) => {
+          this.pendingCustomFilenameFormat = value;
+          updatePreview(value);
+          text.inputEl.setAttribute("aria-invalid", String(sanitizeCustomFilenameFormat(value) === null));
+          this.commitCustomFilenameFormat();
+        });
+      text.inputEl.spellcheck = false;
+      text.inputEl.setAttribute("aria-label", "Custom filename format");
+    });
+    updatePreview(this.plugin.settings.customFilenameFormat);
+  }
+
   /** Builds the button into a row, on whichever rendering path is in use. */
   private renderUpdateButton(setting: Setting): void {
     setting.addButton((button) => {
@@ -293,6 +360,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     // one of the two that runs.
     this.pendingFolder = this.plugin.settings.journalFolder;
     this.pendingProperty = this.plugin.settings.dateProperty;
+    this.pendingCustomFilenameFormat = this.plugin.settings.customFilenameFormat;
 
     return [
       {
@@ -318,6 +386,11 @@ export class JournalSettingsTab extends PluginSettingTab {
         name: FILENAME_NAME,
         desc: FILENAME_DESC,
         control: { type: "dropdown", key: FILENAME_KEY, options: FILENAME_OPTIONS },
+      },
+      {
+        name: "Custom filename format",
+        visible: () => this.plugin.settings.entryFilenames === "custom",
+        render: (setting) => this.renderCustomFilenameFormat(setting),
       },
       {
         name: PROPERTY_NAME,
@@ -353,6 +426,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     if (key === LAYOUT_KEY) return this.plugin.settings.entryFolders;
     if (key === CUSTOM_FORMAT_KEY) return this.plugin.settings.customFolderFormat;
     if (key === FILENAME_KEY) return this.plugin.settings.entryFilenames;
+    if (key === CUSTOM_FILENAME_FORMAT_KEY) return this.plugin.settings.customFilenameFormat;
     if (key === PROPERTY_KEY) return this.plugin.settings.dateProperty;
     if (key === UNDER_NOTES_KEY) return this.plugin.settings.showMentionsUnderNotes;
     if (key === SIDEBAR_KEY) return this.plugin.settings.mentionsSidebar;
@@ -381,6 +455,11 @@ export class JournalSettingsTab extends PluginSettingTab {
       if (isFilenameKey(value)) this.setFilenameFormat(value);
       return;
     }
+    if (key === CUSTOM_FILENAME_FORMAT_KEY) {
+      this.pendingCustomFilenameFormat = typeof value === "string" ? value : "";
+      this.commitCustomFilenameFormat();
+      return;
+    }
     if (key === PROPERTY_KEY) {
       this.pendingProperty = typeof value === "string" ? value : "";
       this.commitProperty();
@@ -403,6 +482,7 @@ export class JournalSettingsTab extends PluginSettingTab {
 
     this.pendingFolder = this.plugin.settings.journalFolder;
     this.pendingProperty = this.plugin.settings.dateProperty;
+    this.pendingCustomFilenameFormat = this.plugin.settings.customFilenameFormat;
 
     new Setting(containerEl)
       .setName(FOLDER_NAME)
@@ -442,6 +522,8 @@ export class JournalSettingsTab extends PluginSettingTab {
             if (isFilenameKey(value)) this.setFilenameFormat(value);
           }),
       );
+
+    this.renderCustomFilenameFormat(new Setting(containerEl).setName("Custom format"));
 
     new Setting(containerEl)
       .setName(PROPERTY_NAME)
@@ -487,6 +569,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     this.saveAndRefresh.run();
     this.commitProperty.run();
     this.commitCustomFormat.run();
+    this.commitCustomFilenameFormat.run();
   }
 }
 

@@ -3,6 +3,16 @@
 The text of each GitHub release is taken from here. Starts at 1.1.0 — earlier
 versions were released without written notes.
 
+## Unreleased
+
+### Custom entry filenames
+
+Choose **Custom** under **Filename format** to reveal a **Custom filename
+format** field with a live preview and Moment syntax. The format must preserve
+the full timestamp through seconds, begin with a four-digit year, and produce
+a safe filename. Existing custom formats remain recognized; changing the
+setting renames existing entries only through **Update existing entries**.
+
 ## 1.8.0
 
 ### Custom entry folders

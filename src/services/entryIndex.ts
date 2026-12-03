@@ -1,8 +1,8 @@
 import type { JournalEntry } from "../journal/entry";
 import { parseEntryFilename } from "../utils/dates";
 
-function collisionIndex(basename: string): number {
-  return parseEntryFilename(basename)?.collision ?? 1;
+function collisionIndex(entry: JournalEntry): number {
+  return entry.collision ?? parseEntryFilename(entry.file.basename)?.collision ?? 1;
 }
 
 /**
@@ -18,7 +18,7 @@ export function compareEntries(a: JournalEntry, b: JournalEntry): number {
   const byTime = b.created.getTime() - a.created.getTime();
   if (byTime !== 0) return byTime;
 
-  const byCollision = collisionIndex(b.file.basename) - collisionIndex(a.file.basename);
+  const byCollision = collisionIndex(b) - collisionIndex(a);
   if (byCollision !== 0) return byCollision;
 
   return b.file.path < a.file.path ? -1 : b.file.path > a.file.path ? 1 : 0;

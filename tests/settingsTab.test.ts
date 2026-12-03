@@ -28,6 +28,8 @@ interface FakePlugin {
     customFolderFormat: string;
     previousCustomFolderFormats: string[];
     entryFilenames: string;
+    customFilenameFormat: string;
+    previousCustomFilenameFormats: string[];
     dateProperty: string;
     showMentionsUnderNotes: boolean;
     mentionsSidebar: boolean;
@@ -55,6 +57,8 @@ function setup(initialFolder = DEFAULT_SETTINGS.journalFolder) {
       customFolderFormat: DEFAULT_SETTINGS.customFolderFormat,
       previousCustomFolderFormats: [],
       entryFilenames: "dashed",
+      customFilenameFormat: DEFAULT_SETTINGS.customFilenameFormat,
+      previousCustomFilenameFormats: [],
       dateProperty: "created",
       showMentionsUnderNotes: false,
       mentionsSidebar: false,
@@ -225,6 +229,7 @@ describe("mentions toggles", () => {
       "Entry folders",
       "Custom format",
       "Filename format",
+      "Custom filename format",
       "Date property",
       "Update existing entries",
       "Show mentions under notes",
@@ -431,6 +436,107 @@ describe("entry folders", () => {
     await vi.runAllTimersAsync();
 
     expect(reorganizeFolders).not.toHaveBeenCalled();
+  });
+});
+
+describe("entry filenames", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("offers Custom and shows its format row only while selected", () => {
+    const { tab } = setup();
+    const definitions = tab.getSettingDefinitions();
+    const filename = definitions.find((item) => "name" in item && item.name === "Filename format") as {
+      control: { options: Record<string, string> };
+    };
+    const custom = definitions.find(
+      (item) => "name" in item && item.name === "Custom filename format",
+    ) as { visible: () => boolean };
+
+    expect(filename.control.options.custom).toBe("Custom");
+    expect(custom.visible()).toBe(false);
+    tab.setControlValue("entryFilenames", "custom");
+    expect(custom.visible()).toBe(true);
+    tab.setControlValue("entryFilenames", "compact");
+    expect(custom.visible()).toBe(false);
+  });
+
+  it("debounces valid patterns, remembers previous formats, and refuses invalid input", async () => {
+    const { tab, plugin, saveSettings } = setup();
+    tab.setControlValue("entryFilenames", "custom");
+    await vi.runAllTimersAsync();
+    saveSettings.mockClear();
+
+    tab.setControlValue("customFilenameFormat", "YYYYMMDD_HHmmss");
+    expect(plugin.settings.customFilenameFormat).toBe(DEFAULT_SETTINGS.customFilenameFormat);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(plugin.settings.customFilenameFormat).toBe("YYYYMMDD_HHmmss");
+    expect(plugin.settings.previousCustomFilenameFormats).toContain(DEFAULT_SETTINGS.customFilenameFormat);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+
+    tab.setControlValue("customFilenameFormat", "YYYY/MM/DD-HH-mm-ss");
+    await vi.runAllTimersAsync();
+    expect(plugin.settings.customFilenameFormat).toBe("YYYYMMDD_HHmmss");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("remembers the active custom format when switching back to a preset", () => {
+    const { tab, plugin } = setup();
+    plugin.settings.entryFilenames = "custom";
+    plugin.settings.customFilenameFormat = "YYYYMMDD_HHmmss";
+
+    tab.setControlValue("entryFilenames", "compact");
+
+    expect(plugin.settings.entryFilenames).toBe("compact");
+    expect(plugin.settings.previousCustomFilenameFormats).toContain("YYYYMMDD_HHmmss");
+  });
+
+  it("renders a live preview and marks invalid filename patterns", () => {
+    const { tab, plugin } = setup();
+    plugin.settings.entryFilenames = "custom";
+    const inputEl = document.createElement("input");
+    const control = {
+      inputEl,
+      setPlaceholder(value: string) { inputEl.placeholder = value; return this; },
+      setValue(value: string) { inputEl.value = value; return this; },
+      onChange(callback: (value: string) => void) {
+        inputEl.addEventListener("input", () => callback(inputEl.value));
+        return this;
+      },
+    };
+    const row = {
+      settingEl: document.createElement("div"),
+      descEl: document.createElement("div"),
+      setDesc(value: string) { this.descEl.textContent = value; return this; },
+      addText(callback: (text: typeof control) => void) { callback(control); return this; },
+    };
+    const definition = tab.getSettingDefinitions().find(
+      (item) => "name" in item && item.name === "Custom filename format",
+    );
+    if (!definition || !("render" in definition) || !definition.render) {
+      throw new Error("Missing custom filename format renderer");
+    }
+
+    definition.render(row as never, {} as never);
+    expect(row.descEl.textContent).toContain("Preview:");
+    expect(row.descEl.querySelector("a")?.href).toBe("https://momentjs.com/docs/#/displaying/format/");
+    inputEl.value = "YYYY/MM/DD-HH-mm-ss";
+    inputEl.dispatchEvent(new Event("input"));
+    expect(inputEl.getAttribute("aria-invalid")).toBe("true");
+    expect(row.descEl.textContent).toContain("last valid format is still in use");
+  });
+
+  it("flushes a pending custom filename format when the tab closes", () => {
+    const { tab, plugin } = setup();
+    plugin.settings.entryFilenames = "custom";
+    tab.setControlValue("customFilenameFormat", "YYYYMMDD_HHmmss");
+    tab.hide();
+    expect(plugin.settings.customFilenameFormat).toBe("YYYYMMDD_HHmmss");
   });
 });
 

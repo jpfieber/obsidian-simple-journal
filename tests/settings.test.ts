@@ -21,6 +21,19 @@ describe("sanitizeSettings", () => {
       .toBe(DEFAULT_SETTINGS.customFolderFormat);
   });
 
+  it("accepts and validates current and previous custom filename formats", () => {
+    const settings = sanitizeSettings({
+      entryFilenames: "custom",
+      customFilenameFormat: " YYYYMMDD_HHmmss ",
+      previousCustomFilenameFormats: ["YYYY-MM-DD-HH-mm-ss", "YYYY/MM/DD", 7],
+    });
+    expect(settings.entryFilenames).toBe("custom");
+    expect(settings.customFilenameFormat).toBe("YYYYMMDD_HHmmss");
+    expect(settings.previousCustomFilenameFormats).toEqual(["YYYY-MM-DD-HH-mm-ss"]);
+    expect(sanitizeSettings({ customFilenameFormat: "YYYY/MM/DD" }).customFilenameFormat)
+      .toBe(DEFAULT_SETTINGS.customFilenameFormat);
+  });
+
   it("returns the defaults for a file that is not an object", () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings(undefined)).toEqual(DEFAULT_SETTINGS);
@@ -37,6 +50,8 @@ describe("sanitizeSettings", () => {
         mentionsFooterCollapsed: true,
         entryFolders: "flat",
         entryFilenames: "compact",
+        customFilenameFormat: "YYYYMMDD_HHmmss",
+        previousCustomFilenameFormats: [],
         dateProperty: "created_time",
       }),
     ).toEqual({
@@ -48,6 +63,8 @@ describe("sanitizeSettings", () => {
       customFolderFormat: DEFAULT_SETTINGS.customFolderFormat,
       previousCustomFolderFormats: [],
       entryFilenames: "compact",
+      customFilenameFormat: "YYYYMMDD_HHmmss",
+      previousCustomFilenameFormats: [],
       dateProperty: "created_time",
     });
   });
@@ -86,6 +103,7 @@ describe("sanitizeSettings", () => {
   it("accepts each filename format by name, and falls back to dashed otherwise", () => {
     expect(sanitizeSettings({ entryFilenames: "dashed" }).entryFilenames).toBe("dashed");
     expect(sanitizeSettings({ entryFilenames: "compact" }).entryFilenames).toBe("compact");
+    expect(sanitizeSettings({ entryFilenames: "custom" }).entryFilenames).toBe("custom");
     expect(sanitizeSettings({ entryFilenames: "YYYYMMDD" }).entryFilenames).toBe("dashed");
     expect(sanitizeSettings({ entryFilenames: 1 }).entryFilenames).toBe("dashed");
     expect(sanitizeSettings({}).entryFilenames).toBe("dashed");

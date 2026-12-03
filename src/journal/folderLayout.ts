@@ -1,7 +1,7 @@
 /**
  * Where an entry's file lives, in one place.
  *
- * Pure — no Obsidian, no vault. Every writer in the plugin computes its target
+ * No vault access. Every writer in the plugin computes its target
  * folder through `entryFolderPath` with the CURRENT setting: `createEntry` for
  * a new entry, `renameEntryToMatch` after a corrected timestamp, and
  * `reorganizeEntries` for the bulk move. Three callers, one function, so they
@@ -9,14 +9,32 @@
  * `EntryRepository.withFreeName` gives those same three about collision
  * suffixes.
  *
- * See CLAUDE.md § Storage Model. This is the "must be configurable later"
- * that section promised, kept to three fixed shapes rather than a pattern
- * language: a format string would mean a parser, a validator, an error state,
- * and a way for a user to break their own journal.
+ * Custom folders use Obsidian's public Moment formatter and are validated
+ * before being joined to the journal root.
  */
 
-/** The three shapes a journal folder can take. */
-export type EntryFolderLayout = "year-month" | "year" | "flat";
+import { moment } from "obsidian";
+
+/** The folder layouts offered in settings. */
+export type EntryFolderLayout = "year-month" | "year" | "flat" | "custom";
+
+export const DEFAULT_CUSTOM_FOLDER_FORMAT = "YYYY/YYYY-MM/YYYY-MM-DD_ddd";
+
+function isSafeFolderPath(path: string): boolean {
+  return !/[\\:*?"<>|\p{Cc}]/u.test(path) &&
+    path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && !/[. ]$/.test(part));
+}
+
+export function sanitizeCustomFolderFormat(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "" || value.length > 200) return null;
+  const format = value.trim();
+  if (format.includes("\\")) return null;
+  for (const date of [new Date(2026, 0, 5, 9, 7, 3), new Date(2026, 11, 31, 23, 59, 59)]) {
+    const path = moment(date).format(format);
+    if (!isSafeFolderPath(path)) return null;
+  }
+  return format;
+}
 
 /**
  * What every existing journal already uses, so an upgrade changes nothing and
@@ -29,6 +47,7 @@ export const ENTRY_FOLDER_LAYOUTS: readonly EntryFolderLayout[] = [
   "year-month",
   "year",
   "flat",
+  "custom",
 ];
 
 /** Strips leading and trailing slashes so settings like "/Journal/" behave. */
@@ -53,10 +72,24 @@ function join(...segments: string[]): string {
  * join rather than interpolate, or it produces a leading slash; see
  * `EntryRepository.withFreeName`.
  */
-export function entryFolderPath(root: string, date: Date, layout: EntryFolderLayout): string {
+export function entryFolderPath(
+  root: string,
+  date: Date,
+  layout: EntryFolderLayout,
+  customFormat = DEFAULT_CUSTOM_FOLDER_FORMAT,
+): string {
   const base = normalizeRoot(root);
 
   switch (layout) {
+    case "custom": {
+      const format = sanitizeCustomFolderFormat(customFormat);
+      if (format === null) throw new Error("Invalid custom entry folder format");
+      const path = moment(date).format(format);
+      if (!isSafeFolderPath(path)) {
+        throw new Error("Custom entry folder format produced an invalid path");
+      }
+      return join(base, path);
+    }
     case "flat":
       return base;
     case "year":
@@ -67,7 +100,7 @@ export function entryFolderPath(root: string, date: Date, layout: EntryFolderLay
 }
 
 /**
- * Whether `folder` is one of the three shapes this plugin produces, and so a
+ * Whether `folder` matches a preset or a known custom format, and so is a
  * folder it may move a file OUT of.
  *
  * Replaces the older `isYearMonthFolder`, and answers a deliberately narrow
@@ -85,7 +118,11 @@ export function entryFolderPath(root: string, date: Date, layout: EntryFolderLay
  * crossing a year boundary moves the file to `2027`, which is what a folder
  * named by year would have wanted anyway.
  */
-export function isManagedFolder(root: string, folder: string): boolean {
+export function isManagedFolder(
+  root: string,
+  folder: string,
+  customFormats: readonly string[] = [],
+): boolean {
   const base = normalizeRoot(root);
   const path = normalizeRoot(folder);
 
@@ -98,7 +135,11 @@ export function isManagedFolder(root: string, folder: string): boolean {
 
   const rest = (base === "" ? path : path.slice(base.length + 1)).split("/");
 
-  if (rest.length === 1) return /^\d{4}$/.test(rest[0]);
-  if (rest.length === 2) return /^\d{4}$/.test(rest[0]) && /^\d{2}$/.test(rest[1]);
-  return false;
+  if (rest.length === 1 && /^\d{4}$/.test(rest[0])) return true;
+  if (rest.length === 2 && /^\d{4}$/.test(rest[0]) && /^\d{2}$/.test(rest[1])) return true;
+  const relative = rest.join("/");
+  return customFormats.some((format) => {
+    const date = moment(relative, format, true);
+    return date.isValid() && date.format(format) === relative;
+  });
 }

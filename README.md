@@ -65,25 +65,34 @@ added. Two entries created in the same second get a numeric suffix
 (`-2`, `-3`, ...) rather than overwriting each other.
 
 **The folders are your choice.** `Entry folders` in the settings offers three
-shapes:
+presets and **Custom**:
 
 ```
 Year and month   Journal/2026/08/2026-08-12-09-34-21.md
 Year             Journal/2026/2026-08-12-09-34-21.md
 No subfolders    Journal/2026-08-12-09-34-21.md
+Custom           Journal/2026/2026-08/2026-08-12_Wed/2026-08-12-09-34-21.md
 ```
+
+Choosing **Custom** reveals **Custom format**, with a live preview and a
+[Moment format reference](https://momentjs.com/docs/#/displaying/format/).
+Use the same syntax as Daily notes or Periodic Notes, for example
+`YYYY/YYYY-MM/YYYY-MM-DD_ddd`. This formats folders beneath your journal
+folder, not the entry's filename. Use `[literal text]` for fixed folder names.
+Invalid paths are rejected; the last valid format stays in use.
 
 Changing it decides where the *next* entry goes. Entries you already have are
 not moved — the timeline reads them wherever they are, so a journal holding
 more than one shape works fine.
 
-Picking a new shape then **offers** to bring the rest over, and you can say
+Picking a preset then **offers** to bring the rest over, and you can say
 no; the same offer is available any time as the **Update existing journal
 entries** command, or the **Update existing entries** button in the settings.
+For Custom, finish editing the format, then use that button or command.
 Either way it tells you how many entries will change before it changes any,
 never touches what you wrote, never overwrites a file, and leaves alone
-anything you filed into a folder of your own or named yourself. Emptied year
-and month folders go to your trash rather than being deleted.
+anything you filed into an unrelated folder of your own or named yourself.
+Emptied managed folders go to your trash rather than being deleted.
 
 ## Commands
 
@@ -257,8 +266,10 @@ follows the plugin's own naming convention.
 `Journal`, and is created automatically when the first entry is written.
 
 **Entry folders** — where new entries are filed inside it: by year and month
-(the default), by year, or not at all. Picking a shape offers to move the
-entries you already have, and you can decline; see **Storage** above.
+(the default), by year, not at all, or **Custom**. Custom reveals a Moment
+format field with a live preview, defaulting to `YYYY/YYYY-MM/YYYY-MM-DD_ddd`.
+Picking a preset offers to move existing entries; for Custom, use **Update
+existing entries** after finishing the format. See **Storage** above.
 
 **Filename format** — how new entries are named: `2026-08-12-17-23-41.md` (the
 default) or `20260812_172341.md`, for a vault whose other tools already use

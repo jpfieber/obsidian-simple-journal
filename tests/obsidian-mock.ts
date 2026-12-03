@@ -38,6 +38,14 @@
  *   reaches it through `internals(view)` — `any`-typed — never through a
  *   real-typed `Scope`.
  */
+import { createRequire } from "node:module";
+
+export const moment: typeof import("moment") = createRequire(import.meta.url)("moment");
+
+export function requireApiVersion(_version: string): boolean {
+  return false;
+}
+
 export class TAbstractFile {
   // Typed `any` so mock instances remain structurally assignable to the real
   // `obsidian` package's TFile/TAbstractFile when tsc (unlike vitest) resolves

@@ -1,6 +1,8 @@
 import {
   DEFAULT_ENTRY_FOLDER_LAYOUT,
+  DEFAULT_CUSTOM_FOLDER_FORMAT,
   ENTRY_FOLDER_LAYOUTS,
+  sanitizeCustomFolderFormat,
   type EntryFolderLayout,
 } from "../journal/folderLayout";
 import { DEFAULT_DATE_PROPERTY } from "../journal/markdownDoc";
@@ -15,7 +17,7 @@ export interface JournalSettings {
   journalFolder: string;
   /**
    * How new entries are foldered inside `journalFolder`: by year and month,
-   * by year, or not at all. See CLAUDE.md § Storage Model.
+  * by year, not at all, or with a custom Moment format. See CLAUDE.md § Storage Model.
    *
    * Governs where a new entry is WRITTEN, and where a corrected timestamp
    * puts an entry the plugin already manages. It moves nothing on its own —
@@ -23,6 +25,8 @@ export interface JournalSettings {
    * `Reorganize journal folders` command, which previews and confirms first.
    */
   entryFolders: EntryFolderLayout;
+  customFolderFormat: string;
+  previousCustomFolderFormats: string[];
   /**
    * How a new entry's file is named: `2026-08-12-17-23-41` or
    * `20260812_172341`. See CLAUDE.md § Filename formats.
@@ -76,6 +80,8 @@ export interface JournalSettings {
 export const DEFAULT_SETTINGS: JournalSettings = {
   journalFolder: "Journal",
   entryFolders: DEFAULT_ENTRY_FOLDER_LAYOUT,
+  customFolderFormat: DEFAULT_CUSTOM_FOLDER_FORMAT,
+  previousCustomFolderFormats: [],
   entryFilenames: DEFAULT_ENTRY_FILENAME_FORMAT,
   dateProperty: DEFAULT_DATE_PROPERTY,
   showMentionsUnderNotes: false,
@@ -136,6 +142,13 @@ export function sanitizeSettings(stored: unknown): JournalSettings {
   if (!isLayout(settings.entryFolders)) {
     settings.entryFolders = DEFAULT_SETTINGS.entryFolders;
   }
+
+  settings.customFolderFormat = sanitizeCustomFolderFormat(settings.customFolderFormat) ??
+    DEFAULT_SETTINGS.customFolderFormat;
+  settings.previousCustomFolderFormats = Array.isArray(raw.previousCustomFolderFormats)
+    ? [...new Set(raw.previousCustomFolderFormats.map(sanitizeCustomFolderFormat)
+      .filter((format): format is string => format !== null))]
+    : [];
 
   if (!isFilenameFormat(settings.entryFilenames)) {
     settings.entryFilenames = DEFAULT_SETTINGS.entryFilenames;

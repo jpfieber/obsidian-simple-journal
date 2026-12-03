@@ -1,18 +1,25 @@
 import {
   type ButtonComponent,
   debounce,
+  moment,
+  requireApiVersion,
   PluginSettingTab,
   Setting,
   type SettingDefinitionItem,
 } from "obsidian";
 import type JournalEntriesPlugin from "../main";
 import { DEFAULT_SETTINGS, sanitizeDateProperty } from "./settings";
-import { ENTRY_FOLDER_LAYOUTS, type EntryFolderLayout } from "../journal/folderLayout";
+import {
+  ENTRY_FOLDER_LAYOUTS,
+  sanitizeCustomFolderFormat,
+  type EntryFolderLayout,
+} from "../journal/folderLayout";
 import { ENTRY_FILENAME_FORMATS, type EntryFilenameFormat } from "../utils/dates";
 
 /** The control keys this tab declares. */
 const FOLDER_KEY = "journalFolder";
 const LAYOUT_KEY = "entryFolders";
+const CUSTOM_FORMAT_KEY = "customFolderFormat";
 const FILENAME_KEY = "entryFilenames";
 const PROPERTY_KEY = "dateProperty";
 const UNDER_NOTES_KEY = "showMentionsUnderNotes";
@@ -23,7 +30,7 @@ const FOLDER_DESC = "Vault folder that holds journal entries. Created when the f
 const LAYOUT_NAME = "Entry folders";
 const LAYOUT_DESC =
   "Where new entries are filed. Existing entries move only when you run the " +
-  "Reorganize journal folders command.";
+  "Update existing journal entries command.";
 
 /**
  * Each option names its own example path, because "Year" and "No subfolders"
@@ -36,6 +43,7 @@ const LAYOUT_OPTIONS: Record<EntryFolderLayout, string> = {
   "year-month": `Year and month — ${DEFAULT_SETTINGS.journalFolder}/2026/08/`,
   year: `Year — ${DEFAULT_SETTINGS.journalFolder}/2026/`,
   flat: `No subfolders — ${DEFAULT_SETTINGS.journalFolder}/`,
+  custom: "Custom",
 };
 
 function isLayoutKey(value: unknown): value is EntryFolderLayout {
@@ -114,6 +122,24 @@ export class JournalSettingsTab extends PluginSettingTab {
   /** The date property field's settled value; see `pendingFolder`. */
   private pendingProperty = "";
 
+  private pendingCustomFormat = "";
+  private customFormatRow: Setting | null = null;
+
+  private readonly commitCustomFormat = debounce(
+    () => {
+      const format = sanitizeCustomFolderFormat(this.pendingCustomFormat);
+      if (format === null || format === this.plugin.settings.customFolderFormat) return;
+      this.plugin.settings.previousCustomFolderFormats = [...new Set([
+        ...this.plugin.settings.previousCustomFolderFormats,
+        this.plugin.settings.customFolderFormat,
+      ])];
+      this.plugin.settings.customFolderFormat = format;
+      void this.plugin.saveSettings().then(() => this.refreshUpdateButton());
+    },
+    500,
+    true,
+  );
+
   /**
    * Debounced like the folder field, for the same reason: every commit
    * rebuilds the timeline, because which property is read decides every
@@ -146,15 +172,18 @@ export class JournalSettingsTab extends PluginSettingTab {
    * entries wherever they are, so there is nothing on screen for this to
    * change and nothing to refresh.
    *
-   * It then OFFERS to move what already exists, because the alternative is
+  * A preset then OFFERS to move what already exists, because the alternative is
    * worse than it sounds: someone switches to No subfolders, looks at their
    * vault, sees everything still under `2026/08`, and concludes the setting
    * did not work. What is offered is the command's own confirmation, with its
    * counts and its Cancel — so this still cannot move a file the user did not
-   * agree to move, which is the line `# Storage Model` draws.
+  * agree to move, which is the line `# Storage Model` draws. Custom instead
+  * reveals its format field; its updates are reached by the Update button.
    */
   private setLayout(value: EntryFolderLayout): void {
     this.plugin.settings.entryFolders = value;
+    if (requireApiVersion("1.13.0")) this.update();
+    else if (this.customFormatRow) this.customFormatRow.settingEl.hidden = value !== "custom";
     // Offered only after the save resolves, and in that order for a reason:
     // the plan is computed from the live setting, and a reorganize that
     // succeeded against a setting that failed to save would leave the journal
@@ -163,6 +192,7 @@ export class JournalSettingsTab extends PluginSettingTab {
       // Before the offer is answered, too: declining it leaves work to do,
       // and the button is how the user comes back to it.
       this.refreshUpdateButton();
+      if (value === "custom") return;
       return this.plugin.reorganizeFolders({
         offer: true,
         onSettled: () => this.refreshUpdateButton(),
@@ -188,6 +218,37 @@ export class JournalSettingsTab extends PluginSettingTab {
    */
   private refreshUpdateButton(): void {
     this.updateButton?.setDisabled(!this.plugin.hasPendingEntryUpdates());
+  }
+
+  private renderCustomFormat(setting: Setting): void {
+    this.customFormatRow = setting;
+    setting.settingEl.hidden = this.plugin.settings.entryFolders !== "custom";
+    setting.setDesc("");
+    const reference = setting.descEl.createEl("a");
+    reference.href = "https://momentjs.com/docs/#/displaying/format/";
+    reference.textContent = "Format reference";
+    reference.target = "_blank";
+    reference.rel = "noopener noreferrer";
+    const preview = setting.descEl.createDiv();
+    const updatePreview = (value: string) => {
+      const format = sanitizeCustomFolderFormat(value);
+      preview.textContent = format === null
+        ? "Invalid folder format. The last valid format is still in use."
+        : `Your current syntax looks like this: ${moment().format(format)}`;
+    };
+    setting.addText((text) => {
+      text.setPlaceholder(DEFAULT_SETTINGS.customFolderFormat)
+        .setValue(this.plugin.settings.customFolderFormat)
+        .onChange((value) => {
+          this.pendingCustomFormat = value;
+          updatePreview(value);
+          text.inputEl.setAttribute("aria-invalid", String(sanitizeCustomFolderFormat(value) === null));
+          this.commitCustomFormat();
+        });
+      text.inputEl.spellcheck = false;
+      text.inputEl.setAttribute("aria-label", "Custom format");
+    });
+    updatePreview(this.plugin.settings.customFolderFormat);
   }
 
   /** Builds the button into a row, on whichever rendering path is in use. */
@@ -249,6 +310,11 @@ export class JournalSettingsTab extends PluginSettingTab {
         control: { type: "dropdown", key: LAYOUT_KEY, options: LAYOUT_OPTIONS },
       },
       {
+        name: "Custom format",
+        visible: () => this.plugin.settings.entryFolders === "custom",
+        render: (setting) => this.renderCustomFormat(setting),
+      },
+      {
         name: FILENAME_NAME,
         desc: FILENAME_DESC,
         control: { type: "dropdown", key: FILENAME_KEY, options: FILENAME_OPTIONS },
@@ -285,6 +351,7 @@ export class JournalSettingsTab extends PluginSettingTab {
   getControlValue(key: string): unknown {
     if (key === FOLDER_KEY) return this.plugin.settings.journalFolder;
     if (key === LAYOUT_KEY) return this.plugin.settings.entryFolders;
+    if (key === CUSTOM_FORMAT_KEY) return this.plugin.settings.customFolderFormat;
     if (key === FILENAME_KEY) return this.plugin.settings.entryFilenames;
     if (key === PROPERTY_KEY) return this.plugin.settings.dateProperty;
     if (key === UNDER_NOTES_KEY) return this.plugin.settings.showMentionsUnderNotes;
@@ -303,6 +370,11 @@ export class JournalSettingsTab extends PluginSettingTab {
       // control, and an unrecognised one must not reach `entryFolderPath`,
       // which has no case for it. Same reasoning as `sanitizeSettings`.
       if (isLayoutKey(value)) this.setLayout(value);
+      return;
+    }
+    if (key === CUSTOM_FORMAT_KEY) {
+      this.pendingCustomFormat = typeof value === "string" ? value : "";
+      this.commitCustomFormat();
       return;
     }
     if (key === FILENAME_KEY) {
@@ -356,6 +428,8 @@ export class JournalSettingsTab extends PluginSettingTab {
             if (isLayoutKey(value)) this.setLayout(value);
           }),
       );
+
+    this.renderCustomFormat(new Setting(containerEl).setName("Custom format"));
 
     new Setting(containerEl)
       .setName(FILENAME_NAME)
@@ -412,6 +486,7 @@ export class JournalSettingsTab extends PluginSettingTab {
   hide(): void {
     this.saveAndRefresh.run();
     this.commitProperty.run();
+    this.commitCustomFormat.run();
   }
 }
 

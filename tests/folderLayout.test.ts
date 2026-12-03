@@ -7,11 +7,28 @@ import {
   DEFAULT_ENTRY_FOLDER_LAYOUT,
   entryFolderPath,
   isManagedFolder,
+  sanitizeCustomFolderFormat,
 } from "../src/journal/folderLayout";
 
 const AUGUST = new Date(2026, 7, 12, 14, 17, 3);
 
 describe("entryFolderPath", () => {
+  it("formats custom folders with Moment syntax without changing the root", () => {
+    expect(entryFolderPath("Journal", AUGUST, "custom", "YYYY/YYYY-MM/YYYY-MM-DD_ddd")).toBe(
+      "Journal/2026/2026-08/2026-08-12_Wed",
+    );
+    expect(entryFolderPath("Journal", AUGUST, "custom", "[Entries]/YYYY/MM/DD")).toBe(
+      "Journal/Entries/2026/08/12",
+    );
+  });
+
+  it("refuses unsafe custom folder paths", () => {
+    for (const format of ["", "../YYYY", "/YYYY", "YYYY/", "YYYY//MM", "YYYY/../MM", "HH:mm", "YYYY\\MM"]) {
+      expect(sanitizeCustomFolderFormat(format)).toBeNull();
+      expect(() => entryFolderPath("Journal", AUGUST, "custom", format)).toThrow();
+    }
+  });
+
   it("nests by year and month", () => {
     expect(entryFolderPath("Journal", AUGUST, "year-month")).toBe("Journal/2026/08");
   });
@@ -54,6 +71,15 @@ describe("entryFolderPath", () => {
 });
 
 describe("isManagedFolder", () => {
+  it("recognizes only folders matching a known custom format", () => {
+    const formats = ["YYYY/YYYY-MM/YYYY-MM-DD_ddd", "YYYY/MM/DD"];
+    expect(isManagedFolder("Journal", "Journal/2026/2026-08/2026-08-12_Wed", formats)).toBe(true);
+    expect(isManagedFolder("Journal", "Journal/2026/08/12", formats)).toBe(true);
+    expect(isManagedFolder("Journal", "Journal/2026/2026-08/2026-08-12_Thu", formats)).toBe(false);
+    expect(isManagedFolder("Journal", "Journal/inbox", formats)).toBe(false);
+    expect(isManagedFolder("Journal", "Journal2/2026/08/12", formats)).toBe(false);
+  });
+
   it("accepts the three shapes the plugin produces", () => {
     expect(isManagedFolder("Journal", "Journal")).toBe(true);
     expect(isManagedFolder("Journal", "Journal/2026")).toBe(true);

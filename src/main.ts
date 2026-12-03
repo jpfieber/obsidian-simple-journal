@@ -33,6 +33,8 @@ export default class JournalEntriesPlugin extends Plugin {
       () => this.settings.entryFolders,
       () => this.settings.entryFilenames,
       () => this.settings.dateProperty,
+      () => this.settings.customFolderFormat,
+      () => this.settings.previousCustomFolderFormats,
     );
     this.editorFactory = createEntryEditorFactory(this.app);
 
@@ -678,6 +680,7 @@ export default class JournalEntriesPlugin extends Plugin {
         this.repository.rootPath(),
         new Date(),
         this.settings.entryFolders,
+        this.settings.customFolderFormat,
       );
 
       new ReorganizeModal(this.app, plan, example, this.settings.dateProperty, () => {

@@ -202,26 +202,37 @@ Do not generate slugs from the first sentence.
 
 ## Entry folders
 
-Three shapes, one setting (`entryFolders`), defaulting to the nesting above so
+Three presets and Custom, one setting (`entryFolders`), defaulting to the nesting above so
 an upgraded journal changes nothing:
 
 ```text
 year-month   Journal/2026/08/2026-08-12-17-23-41.md
 year         Journal/2026/2026-08-12-17-23-41.md
 flat         Journal/2026-08-12-17-23-41.md
+custom       Journal/2026/2026-08/2026-08-12_Wed/2026-08-12-17-23-41.md
 ```
 
-**Three fixed shapes, and not a pattern language.** A format string with
-tokens means a parser, a validator, an error state, and a class of
-configurations a user can break their own journal with. `# Settings`' warning
-against premature configurability applies to the shape of a setting, not only
-to its existence. Day-level nesting is one more shape in the same seam if it
-is ever wanted.
+**Custom uses Moment syntax, like Daily notes and Periodic Notes.** Selecting
+it reveals `Custom format`, a live preview and a format-reference link.
+`customFolderFormat` defaults to `YYYY/YYYY-MM/YYYY-MM-DD_ddd` and formats
+only folders beneath the journal root; filenames keep their separate setting.
+Use Obsidian's public `moment` export, not a bespoke token parser. Refuse
+empty, absolute, traversal or platform-invalid paths, retain the last valid
+setting while the user types, and validate the actual output before writing.
+`sanitizeSettings` validates the format on load too.
+
+Previously saved formats are retained in `previousCustomFolderFormats`,
+validated on load and not exposed as another setting. Strict Moment parsing
+and a formatting round trip recognize folders made by current or previous
+formats, so corrections and confirmed updates still manage them after a
+format change. Unrelated hand-filed folders remain untouched. Only empty
+folders vacated by approved moves, and their empty ancestors beneath the
+journal root, may be trashed.
 
 **Nothing about reading is layout-dependent, and that is what makes this
 cheap.** `listEntries` walks the journal folder recursively and asks about
 every Markdown file it meets; chronology comes from `entryDate.ts`, never from
-a path. So a journal holding all three shapes at once is not a broken state —
+a path. So a journal holding multiple layouts at once is not a broken state —
 it is the state the plugin already handled, which is why the migration below
 can be a command the user chooses rather than an obligation.
 
@@ -231,7 +242,7 @@ folder is computed, and all three writers call it with the current setting:
 `reorganizeEntries`. They therefore cannot drift apart about where an entry
 belongs — the guarantee `withFreeName` already gives those same three about
 collision suffixes. The second question is a boolean, `isManagedFolder`: is
-this one of the three shapes the plugin produces, or a folder the user filed
+this a preset or known custom format the plugin produces, or a folder the user filed
 something into on purpose? An entry in `Journal/inbox/` keeps its folder and
 has only its filename corrected, exactly as before.
 
@@ -265,7 +276,7 @@ compact   20260812_172341.md
 a journal whose new entries are named differently from the rest of the vault
 is a cost the user pays every time they look at a folder.
 
-**Fixed shapes, for the reason `## Entry folders` gives, and with an entry
+**Fixed filename shapes, and with an entry
 rule.** A shape is admitted only if it carries the full date and time to the
 second, puts the year first, uses only characters every platform accepts in a
 filename, cannot be mistaken for another admitted shape, leaves the `-N`
@@ -308,8 +319,8 @@ name `Filename format` gives them, and the property `Date property` names, where
 it is missing. It was `Reorganize journal folders` while folders were all it
 did; the command id is unchanged, so a hotkey bound to it still works.
 
-**Changing the setting offers it, and offering is not doing it.** What the
-dropdown opens is this command's own confirmation, with its counts and its
+**Changing a preset offers it, and offering is not doing it.** What the
+preset dropdown opens is this command's own confirmation, with its counts and its
 Cancel — so nothing moves that the user did not agree to move, which is the
 line that matters. The reason it is offered at all is that the alternative
 failed the user: the setting governs where the NEXT entry goes, so someone who
@@ -318,6 +329,10 @@ the setting is broken, while the command that would move things sits in a
 palette they have no reason to open. An offer with nothing to move says
 nothing, because at that point the user asked to change a setting rather than
 asking this question.
+
+Selecting Custom instead reveals its format field without opening a dialog.
+Typing a format saves after a pause, keeps a live preview, and never opens a
+confirmation mid-edit. Use the update button or command after finishing it.
 
 It stays a command as well, because a command is how you reach a thing later —
 after adding entries by hand, or after changing the journal folder.
@@ -1453,6 +1468,7 @@ itself rather than gating an optional surface — see `# Storage Model`'s
 
 ```text
 Entry folders
+Custom format (shown only for Custom)
 Filename format
 Date property
 ```
@@ -1959,11 +1975,9 @@ Still NOT to implement:
 * activity heatmaps — the calendar marks which days hold entries, deliberately
   as a plain dot; density shading is a different feature and remains out
 * multiple journals
-* a folder or filename pattern language. `Entry folders` answers the folder
-  question with three fixed shapes and `Filename format` the filename question
-  with two; a format string with tokens is a parser, a validator, and a way
-  for a user to break their own journal. A new filename shape must pass the
-  admission rule in `## Filename formats`
+* a filename pattern language. `Entry folders` supports three presets and
+  a Custom Moment format; `Filename format` remains two fixed shapes. A new
+  filename shape must pass the admission rule in `## Filename formats`
 * encryption
 * sync
 * templates

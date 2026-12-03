@@ -3,6 +3,17 @@
 The text of each GitHub release is taken from here. Starts at 1.1.0 — earlier
 versions were released without written notes.
 
+## 1.8.0
+
+### Custom entry folders
+
+Choose **Custom** under **Entry folders** to reveal a **Custom format** field
+with a live preview and Moment syntax, like Daily notes and Periodic Notes.
+For example, `YYYY/YYYY-MM/YYYY-MM-DD_ddd` groups entries into dated folders
+without changing their filenames. Invalid paths leave the last valid format
+in use. Existing entries move only through **Update existing entries** and
+its confirmation.
+
 ## 1.7.0
 
 ### Add a tag without leaving the journal

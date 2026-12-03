@@ -8,6 +8,19 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, sanitizeSettings } from "../src/settings/settings";
 
 describe("sanitizeSettings", () => {
+  it("accepts custom layouts and validates current and previously used formats", () => {
+    const settings = sanitizeSettings({
+      entryFolders: "custom",
+      customFolderFormat: " YYYY/MM/DD ",
+      previousCustomFolderFormats: ["YYYY/MM", "../YYYY", 7, "YYYY/MM"],
+    });
+    expect(settings.entryFolders).toBe("custom");
+    expect(settings.customFolderFormat).toBe("YYYY/MM/DD");
+    expect(settings.previousCustomFolderFormats).toEqual(["YYYY/MM"]);
+    expect(sanitizeSettings({ customFolderFormat: "../YYYY" }).customFolderFormat)
+      .toBe(DEFAULT_SETTINGS.customFolderFormat);
+  });
+
   it("returns the defaults for a file that is not an object", () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings(undefined)).toEqual(DEFAULT_SETTINGS);
@@ -32,6 +45,8 @@ describe("sanitizeSettings", () => {
       mentionsSidebar: true,
       mentionsFooterCollapsed: true,
       entryFolders: "flat",
+      customFolderFormat: DEFAULT_SETTINGS.customFolderFormat,
+      previousCustomFolderFormats: [],
       entryFilenames: "compact",
       dateProperty: "created_time",
     });

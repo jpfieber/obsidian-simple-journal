@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The settings tab writes the one value that decides where every journal entry
  * lives, and `EntryRepository` reads it live and *creates* that folder on the
@@ -13,6 +14,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { JournalSettingsTab } from "../src/settings/SettingsTab";
 import { DEFAULT_SETTINGS } from "../src/settings/settings";
+import { installDomHelpers } from "./obsidian-mock";
+
+installDomHelpers(globalThis as unknown as Window & typeof globalThis);
 
 const DEBOUNCE_MS = 500;
 
@@ -21,6 +25,8 @@ interface FakePlugin {
   settings: {
     journalFolder: string;
     entryFolders: string;
+    customFolderFormat: string;
+    previousCustomFolderFormats: string[];
     entryFilenames: string;
     dateProperty: string;
     showMentionsUnderNotes: boolean;
@@ -46,6 +52,8 @@ function setup(initialFolder = DEFAULT_SETTINGS.journalFolder) {
     settings: {
       journalFolder: initialFolder,
       entryFolders: "year-month",
+      customFolderFormat: DEFAULT_SETTINGS.customFolderFormat,
+      previousCustomFolderFormats: [],
       entryFilenames: "dashed",
       dateProperty: "created",
       showMentionsUnderNotes: false,
@@ -215,6 +223,7 @@ describe("mentions toggles", () => {
     expect(tab.getSettingDefinitions().map((d) => (d as { name: string }).name)).toEqual([
       "Journal folder",
       "Entry folders",
+      "Custom format",
       "Filename format",
       "Date property",
       "Update existing entries",
@@ -286,6 +295,89 @@ describe("mentions toggles", () => {
 });
 
 describe("entry folders", () => {
+  it("renders a live preview and refuses invalid input without losing the saved format", async () => {
+    const { tab, plugin } = setup();
+    plugin.settings.entryFolders = "custom";
+    const inputEl = document.createElement("input");
+    const control = {
+      inputEl,
+      setPlaceholder(value: string) { inputEl.placeholder = value; return this; },
+      setValue(value: string) { inputEl.value = value; return this; },
+      onChange(callback: (value: string) => void) {
+        inputEl.addEventListener("input", () => callback(inputEl.value));
+        return this;
+      },
+    };
+    const row = {
+      settingEl: document.createElement("div"),
+      descEl: document.createElement("div"),
+      setDesc(value: string) { this.descEl.textContent = value; return this; },
+      addText(callback: (text: typeof control) => void) { callback(control); return this; },
+    };
+    const definition = tab.getSettingDefinitions().find(
+      (item) => "name" in item && item.name === "Custom format",
+    );
+    if (!definition || !("render" in definition) || !definition.render) throw new Error("Missing custom format renderer");
+    definition.render(row as never, {} as never);
+    expect(row.settingEl.hidden).toBe(false);
+    expect(row.descEl.textContent).toContain("Your current syntax looks like this:");
+    expect(row.descEl.querySelector("a")?.href).toBe("https://momentjs.com/docs/#/displaying/format/");
+    inputEl.value = "[Entries]/YYYY";
+    inputEl.dispatchEvent(new Event("input"));
+    expect(row.descEl.textContent).toContain(`Entries/${new Date().getFullYear()}`);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(plugin.settings.customFolderFormat).toBe("[Entries]/YYYY");
+    inputEl.value = "../YYYY";
+    inputEl.dispatchEvent(new Event("input"));
+    expect(inputEl.getAttribute("aria-invalid")).toBe("true");
+    expect(row.descEl.textContent).toContain("last valid format is still in use");
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(plugin.settings.customFolderFormat).toBe("[Entries]/YYYY");
+    tab.setControlValue("entryFolders", "flat");
+    expect(row.settingEl.hidden).toBe(true);
+  });
+
+  it("offers Custom and shows its format row only while selected", () => {
+    const { tab } = setup();
+    const definitions = tab.getSettingDefinitions();
+    const layout = definitions.find((item) => "name" in item && item.name === "Entry folders") as {
+      control: { options: Record<string, string> };
+    };
+    const custom = definitions.find((item) => "name" in item && item.name === "Custom format") as { visible: () => boolean };
+    expect(layout.control.options.custom).toBe("Custom");
+    expect(custom.visible()).toBe(false);
+    tab.setControlValue("entryFolders", "custom");
+    expect(custom.visible()).toBe(true);
+    tab.setControlValue("entryFolders", "flat");
+    expect(custom.visible()).toBe(false);
+  });
+
+  it("debounces custom formats, remembers the old format, and never opens a dialog mid-edit", async () => {
+    const { tab, plugin, saveSettings, reorganizeFolders } = setup();
+    tab.setControlValue("entryFolders", "custom");
+    await vi.runAllTimersAsync();
+    expect(reorganizeFolders).not.toHaveBeenCalled();
+    saveSettings.mockClear();
+    tab.setControlValue("customFolderFormat", "YYYY/MM/DD");
+    expect(plugin.settings.customFolderFormat).toBe(DEFAULT_SETTINGS.customFolderFormat);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(plugin.settings.customFolderFormat).toBe("YYYY/MM/DD");
+    expect(plugin.settings.previousCustomFolderFormats).toContain(DEFAULT_SETTINGS.customFolderFormat);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(reorganizeFolders).not.toHaveBeenCalled();
+    tab.setControlValue("customFolderFormat", "../YYYY");
+    await vi.runAllTimersAsync();
+    expect(plugin.settings.customFolderFormat).toBe("YYYY/MM/DD");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("flushes a pending custom format when the tab closes", () => {
+    const { tab, plugin } = setup();
+    tab.setControlValue("customFolderFormat", "YYYY/MM/DD");
+    tab.hide();
+    expect(plugin.settings.customFolderFormat).toBe("YYYY/MM/DD");
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
   });

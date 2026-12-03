@@ -52,6 +52,8 @@ function setup(): Setup {
   plugin.settings = {
     journalFolder: "Journal",
     entryFolders: "year-month",
+    customFolderFormat: "YYYY/YYYY-MM/YYYY-MM-DD_ddd",
+    previousCustomFolderFormats: [],
     entryFilenames: "dashed",
     dateProperty: "created",
     showMentionsUnderNotes: false,

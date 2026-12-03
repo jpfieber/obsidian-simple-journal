@@ -24,6 +24,7 @@ import {
 } from "../utils/dates";
 import {
   DEFAULT_ENTRY_FOLDER_LAYOUT,
+  DEFAULT_CUSTOM_FOLDER_FORMAT,
   entryFolderPath,
   isManagedFolder,
   type EntryFolderLayout,
@@ -142,7 +143,13 @@ export class EntryRepository {
     private readonly getLayout: () => EntryFolderLayout = () => DEFAULT_ENTRY_FOLDER_LAYOUT,
     private readonly getFilenameFormat: () => EntryFilenameFormat = () => DEFAULT_ENTRY_FILENAME_FORMAT,
     private readonly getDateProperty: () => string = () => DEFAULT_DATE_PROPERTY,
+    private readonly getCustomFolderFormat: () => string = () => DEFAULT_CUSTOM_FOLDER_FORMAT,
+    private readonly getPreviousCustomFolderFormats: () => readonly string[] = () => [],
   ) {}
+
+  private get customFolderFormats(): readonly string[] {
+    return [this.getCustomFolderFormat(), ...this.getPreviousCustomFolderFormats()];
+  }
 
   /** The configured journal root: trimmed, defaulted, NFC-normalized. */
   private get root(): string {
@@ -319,7 +326,7 @@ export class EntryRepository {
    * `writeBody` and `preserveSeparator`.
    */
   async createEntry(at: Date, body = ""): Promise<TFile> {
-    const folder = entryFolderPath(this.resolveFolder().resolved, at, this.getLayout());
+    const folder = entryFolderPath(this.resolveFolder().resolved, at, this.getLayout(), this.getCustomFolderFormat());
     await this.ensureFolder(folder);
 
     const stem = formatEntryFilename(at, this.getFilenameFormat());
@@ -442,8 +449,8 @@ export class EntryRepository {
     const root = this.resolveFolder().resolved;
     const lastSlash = file.path.lastIndexOf("/");
     const currentFolder = lastSlash === -1 ? "" : file.path.slice(0, lastSlash);
-    const folder = isManagedFolder(root, currentFolder)
-      ? entryFolderPath(root, at, this.getLayout())
+    const folder = isManagedFolder(root, currentFolder, this.customFolderFormats)
+      ? entryFolderPath(root, at, this.getLayout(), this.getCustomFolderFormat())
       : currentFolder;
 
     const stem = formatEntryFilename(at, this.getFilenameFormat());
@@ -622,13 +629,13 @@ export class EntryRepository {
 
     const lastSlash = file.path.lastIndexOf("/");
     const currentFolder = lastSlash === -1 ? "" : file.path.slice(0, lastSlash);
-    if (!isManagedFolder(root, currentFolder)) return null;
+    if (!isManagedFolder(root, currentFolder, this.customFolderFormats)) return null;
 
     // The date is the caller's, resolved by the one resolver CLAUDE.md names —
     // `created`, then the filename, then ctime — through `entryFor`. Taking it
     // as a parameter rather than asking again is what stops a plan from
     // resolving every entry twice; it is not a second reading of the question.
-    const folder = entryFolderPath(root, created, layout);
+    const folder = entryFolderPath(root, created, layout, this.getCustomFolderFormat());
     const stem =
       parsed.format === format
         ? file.basename
@@ -752,11 +759,19 @@ export class EntryRepository {
    */
   private async trashEmptiedFolders(root: string, vacated: Set<string>): Promise<number> {
     let trashed = 0;
+    const candidates = new Set<string>();
+    for (const folder of vacated) {
+      let path = folder;
+      while (path !== "" && path !== root) {
+        candidates.add(path);
+        path = parentFolder(path);
+      }
+    }
 
     for (const start of vacated) {
       let path = start;
 
-      while (path !== "" && path !== root && isManagedFolder(root, path)) {
+      while (candidates.has(path)) {
         // `getFolderByPath`, not `getAbstractFileByPath`: it returns null for a
         // path that is a file or missing, and hands back the folder with its
         // real child list — which is the whole question being asked here.

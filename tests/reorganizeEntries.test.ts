@@ -61,6 +61,32 @@ function seedNested(fake: ReturnType<typeof createFakeApp>) {
 }
 
 describe("planReorganize", () => {
+  it("creates custom-folder entries and corrects their timestamp into the same layout", async () => {
+    const { repo } = setup("custom");
+    const entry = await repo.createEntry(new Date(2026, 7, 12, 14, 17, 3), "written text");
+    expect(entry.path).toBe("Journal/2026/2026-08/2026-08-12_Wed/2026-08-12-14-17-03.md");
+    await repo.renameEntryToMatch(entry, new Date(2026, 7, 13, 10, 0, 0));
+    expect(entry.path).toBe("Journal/2026/2026-08/2026-08-13_Thu/2026-08-13-10-00-00.md");
+    expect(await repo.readBody(entry)).toBe("written text");
+  });
+
+  it("moves old custom folders to a new format, keeps hand-filed entries, and is resumable", async () => {
+    const fake = createFakeApp();
+    followRenames(fake);
+    const repo = new EntryRepository(fake as unknown as App, () => "Journal", () => "custom",
+      undefined, undefined, () => "[Entries]/YYYY/MM/DD", () => ["YYYY/YYYY-MM/YYYY-MM-DD_ddd"]);
+    const old = addDated(fake, "Journal/2026/2026-08/2026-08-12_Wed/2026-08-12-14-17-03.md", "unchanged");
+    addDated(fake, "Journal/inbox/2026-08-12-14-17-03.md", "filed");
+    expect(repo.planReorganize().moves).toHaveLength(1);
+    const report = await repo.reorganizeEntries(repo.planReorganize());
+    expect(report.moved).toBe(1);
+    expect(report.failed).toBe(0);
+    expect(old.path).toBe("Journal/Entries/2026/08/12/2026-08-12-14-17-03.md");
+    expect(await fake.vault.read(old)).toBe("unchanged");
+    expect(repo.planReorganize().moves).toEqual([]);
+    expect(fake.vault.getFolderByPath("Journal/2026")).toBeNull();
+  });
+
   it("lists the entries that would move, with where they would go", () => {
     const { fake, repo } = setup("flat");
     seedNested(fake);

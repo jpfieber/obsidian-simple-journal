@@ -713,6 +713,28 @@ export class JournalView extends ItemView {
     return "book-open";
   }
 
+  onPaneMenu(menu: Menu, source: string): void {
+    if (source !== "more-options") return;
+
+    menu.addSeparator();
+    menu.addItem((item) =>
+      item
+        .setTitle("Filter by tag")
+        .setIcon("tag")
+        .onClick(() => {
+          void this.plugin.filterByTag();
+        }),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("Filter by property")
+        .setIcon("list-filter")
+        .onClick(() => {
+          void this.plugin.filterByProperty();
+        }),
+    );
+  }
+
   async onOpen(): Promise<void> {
     this.contentEl.empty();
     this.contentEl.addClass("journal-view");

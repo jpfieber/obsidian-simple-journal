@@ -139,7 +139,8 @@ it already shows as Obsidian's own clickable pill, and showing it twice would
 just be noise.
 
 `Filter journal by tag` narrows the timeline to a single tag — from the command,
-or by clicking one of those chips. The filtered tag is named at the top of the
+from **Filter by tag** in the Journal view's **…** menu, or by clicking one of
+those chips. The filtered tag is named at the top of the
 timeline with a `✕` beside it; `Esc` clears it too. It filters rather than
 anchors, because a tag is not a point in time: "this tag and older" would mean
 nothing. It does compose with the calendar, though, so you can read one tag
@@ -160,7 +161,8 @@ reason.
 ## Property filters
 
 `Filter journal by property` lists scalar values currently present in journal
-properties, such as `type: Thought` or `type: Secret`. Choose one pair to
+properties, such as `type: Thought` or `type: Secret`. Open it from the command
+palette or **Filter by property** in the Journal view's **…** menu. Choose one pair to
 narrow the timeline; the scope label appears above the entries and can be
 cleared there or with `Esc`. The filter composes with a calendar date anchor,
 replaces any tag or text filter, updates when entry properties change, and is

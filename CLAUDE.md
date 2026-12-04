@@ -827,20 +827,22 @@ to disk and be invisible in a timeline still filtered to something else.
 
 ## Entry points
 
-The way into a scope is one command, `Filter journal by tag`, plus the
-plugin's own frontmatter chips. Obsidian's inline tag pill is deliberately
-left alone — intercepting it would make the same pill mean two different
-things in two different places.
+The way into a tag scope is the `Filter journal by tag` command, the
+`Filter by tag` item in the Journal view's More options menu, or the plugin's
+own frontmatter chips. Obsidian's inline tag pill is deliberately left alone —
+intercepting it would make the same pill mean two different things in two
+different places.
 
 ---
 
 # Property Filtering
 
-One command, `Filter journal by property`, offers the scalar property/value
-pairs present in journal entries. Arrays of scalars contribute one choice per
-item. The configured date property and `tag`/`tags` are excluded: date is
-already the timeline axis, and tags have their own filter. The command needs
-only Obsidian's metadata cache; it does not read entry bodies.
+`Filter journal by property` and the Journal view's More options item offer
+the scalar property/value pairs present in journal entries. Arrays of scalars
+contribute one choice per item. The configured date property and `tag`/`tags`
+are excluded: date is already the timeline axis, and tags have their own
+filter. The filter needs only Obsidian's metadata cache; it does not read entry
+bodies.
 
 Matching is exact and case-sensitive for both property name and value. The
 scope bar names the chosen pair and clears it; `Esc` also clears it. A property

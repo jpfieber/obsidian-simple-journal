@@ -24,6 +24,7 @@ import { JournalView } from "../src/views/JournalView";
 import { TextareaEditor } from "../src/views/TextareaEditor";
 import type { EntryEditorFactory } from "../src/views/EntryEditor";
 import type JournalEntriesPlugin from "../src/main";
+import { DEFAULT_SETTINGS } from "../src/settings/settings";
 import { formatCreatedProperty, formatEntryFilename } from "../src/utils/dates";
 import { entryFolderPath } from "../src/journal/folderLayout";
 
@@ -64,6 +65,7 @@ export function createHarness(folder = "Journal"): Harness {
     repository,
     journal: service,
     editorFactory,
+    settings: { ...DEFAULT_SETTINGS },
   } as unknown as JournalEntriesPlugin;
 
   const leaf = new FakeWorkspaceLeaf(app);

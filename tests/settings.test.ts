@@ -56,6 +56,7 @@ describe("sanitizeSettings", () => {
       }),
     ).toEqual({
       journalFolder: "Diary/Entries",
+      templateFileLocation: "",
       showMentionsUnderNotes: true,
       mentionsSidebar: true,
       mentionsFooterCollapsed: true,
@@ -73,6 +74,14 @@ describe("sanitizeSettings", () => {
     expect(sanitizeSettings({ journalFolder: "   " }).journalFolder).toBe("Journal");
     expect(sanitizeSettings({ journalFolder: 7 }).journalFolder).toBe("Journal");
     expect(sanitizeSettings({}).journalFolder).toBe("Journal");
+  });
+
+  it("accepts a vault-relative template path and rejects unsafe paths", () => {
+    expect(sanitizeSettings({ templateFileLocation: " _Meta/Templates/Journal " }).templateFileLocation)
+      .toBe("_Meta/Templates/Journal");
+    expect(sanitizeSettings({ templateFileLocation: "/Templates/Journal" }).templateFileLocation).toBe("");
+    expect(sanitizeSettings({ templateFileLocation: "Templates/../Journal" }).templateFileLocation).toBe("");
+    expect(sanitizeSettings({ templateFileLocation: "Templates/Journal\\evil" }).templateFileLocation).toBe("");
   });
 
   it("falls back for a flag that is not a boolean", () => {

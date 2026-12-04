@@ -15,6 +15,7 @@ import {
   UnsafeFrontmatterError,
 } from "./markdownDoc";
 import { sortEntries, sliceBefore } from "../services/entryIndex";
+import type { EntryTemplateSeed } from "./entryTemplate";
 import {
   DEFAULT_CUSTOM_FILENAME_FORMAT,
   DEFAULT_ENTRY_FILENAME_FORMAT,
@@ -339,15 +340,24 @@ export class EntryRepository {
    * plugin never adds one to a file that didn't already have it; see
    * `writeBody` and `preserveSeparator`.
    */
-  async createEntry(at: Date, body = ""): Promise<TFile> {
+  async createEntry(at: Date, body = "", template?: Pick<EntryTemplateSeed, "frontmatter" | "separator">): Promise<TFile> {
+    const stem = formatEntryFilename(at, this.getFilenameFormat(), this.getCustomFilenameFormat());
+    const templateDocument = template?.frontmatter
+      ? `${template.frontmatter}${template.separator}${body}`
+      : `---\n---\n${body}`;
+    const contents = setCreatedProperty(templateDocument, formatCreatedProperty(at), this.getDateProperty());
+
     const folder = entryFolderPath(this.resolveFolder().resolved, at, this.getLayout(), this.getCustomFolderFormat());
     await this.ensureFolder(folder);
 
-    const stem = formatEntryFilename(at, this.getFilenameFormat(), this.getCustomFilenameFormat());
-    const frontmatter = `---\n${this.getDateProperty()}: "${formatCreatedProperty(at)}"\n---\n`;
-    const contents = frontmatter + body;
-
     return this.withFreeName(folder, stem, (path) => this.app.vault.create(path, contents));
+  }
+
+  /** Reads a configured vault-relative template through Obsidian's link resolver. */
+  async readTemplate(path: string): Promise<string> {
+    const file = this.app.metadataCache.getFirstLinkpathDest(path, "");
+    if (!file) throw new Error(`Template file not found: ${path}`);
+    return this.app.vault.cachedRead(file);
   }
 
   /**

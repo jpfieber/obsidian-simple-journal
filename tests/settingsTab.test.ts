@@ -24,6 +24,7 @@ interface FakePlugin {
   app: unknown;
   settings: {
     journalFolder: string;
+    templateFileLocation: string;
     entryFolders: string;
     customFolderFormat: string;
     previousCustomFolderFormats: string[];
@@ -53,6 +54,7 @@ function setup(initialFolder = DEFAULT_SETTINGS.journalFolder) {
     app: {},
     settings: {
       journalFolder: initialFolder,
+      templateFileLocation: "",
       entryFolders: "year-month",
       customFolderFormat: DEFAULT_SETTINGS.customFolderFormat,
       previousCustomFolderFormats: [],
@@ -226,6 +228,7 @@ describe("mentions toggles", () => {
     const { tab } = setup();
     expect(tab.getSettingDefinitions().map((d) => (d as { name: string }).name)).toEqual([
       "Journal folder",
+      "Template file location",
       "Entry folders",
       "Custom format",
       "Filename format",
@@ -235,6 +238,28 @@ describe("mentions toggles", () => {
       "Show mentions under notes",
       "Mentions sidebar",
     ]);
+  });
+
+  it("debounces safe template paths and leaves the saved path unchanged for invalid input", async () => {
+    const { tab, plugin, saveSettings, refreshJournal } = setup();
+    tab.setControlValue("templateFileLocation", "_Meta/Templates/Journal");
+    expect(plugin.settings.templateFileLocation).toBe("");
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(plugin.settings.templateFileLocation).toBe("_Meta/Templates/Journal");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(refreshJournal).not.toHaveBeenCalled();
+
+    tab.setControlValue("templateFileLocation", "../private.md");
+    await vi.runAllTimersAsync();
+    expect(plugin.settings.templateFileLocation).toBe("_Meta/Templates/Journal");
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("flushes a pending template path when the settings tab closes", () => {
+    const { tab, plugin } = setup();
+    tab.setControlValue("templateFileLocation", "Templates/Journal");
+    tab.hide();
+    expect(plugin.settings.templateFileLocation).toBe("Templates/Journal");
   });
 
   it("reads a toggle's current value", () => {

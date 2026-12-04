@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addEntry, createHarness, internals, pressEscape, settle, tagEntry } from "./journalViewHarness";
+import { formatCreatedProperty } from "../src/utils/dates";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -24,6 +25,66 @@ function composerTextarea(view: ReturnType<typeof createHarness>["view"]): HTMLT
 }
 
 describe("JournalView composer lifecycle", () => {
+  it("seeds from a template without creating a file, then saves template metadata on first edit", async () => {
+    const created = new Date(2026, 11, 3, 8, 23, 1);
+    vi.setSystemTime(created);
+    const h = createHarness();
+    h.plugin.settings.templateFileLocation = "Templates/Journal";
+    vi.spyOn(h.repository, "readTemplate").mockResolvedValue(
+      "---\nproject: {{title}}\n---\n\n{{date}} {{time}} {{title}}",
+    );
+    h.service.load();
+    await h.view.onOpen();
+
+    await h.view.startNewEntry();
+
+    const textarea = composerTextarea(h.view);
+    const title = "2026-12-03-08-23-01";
+    expect(textarea.value).toBe(`${title} 08:23 ${title}`);
+    expect(h.app.vault.files.size).toBe(0);
+
+    typeInto(textarea, `${textarea.value} first thought`);
+    await settle();
+    await settle();
+
+    expect(h.app.vault.files.size).toBe(1);
+    const path = [...h.app.vault.files.keys()][0];
+    expect(h.app.vault.contents.get(path)).toBe(
+      `---\ncreated: "${formatCreatedProperty(created)}"\nproject: ${title}\n---\n\n${title} 08:23 ${title} first thought`,
+    );
+  });
+
+  it("preserves template frontmatter across reload while the initial request is pending", async () => {
+    const h = createHarness();
+    h.plugin.settings.templateFileLocation = "Templates/Journal";
+    vi.spyOn(h.repository, "readTemplate").mockResolvedValue(
+      "---\ntags:\n  - journal\n---\n\nTemplate prompt",
+    );
+    h.service.load();
+    await h.view.onOpen();
+    await h.view.startNewEntry();
+
+    await h.view.reload();
+
+    expect(composerTextarea(h.view).value).toBe("Template prompt");
+    expect(h.app.vault.files.size).toBe(0);
+  });
+
+  it("keeps capture usable when the configured template cannot be read", async () => {
+    const h = createHarness();
+    h.plugin.settings.templateFileLocation = "Templates/Missing";
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.service.load();
+    await h.view.onOpen();
+
+    await h.view.startNewEntry();
+
+    expect(composerTextarea(h.view).value).toBe("");
+    expect(h.app.vault.files.size).toBe(0);
+    expect(error).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
+
   it("opens an uncommitted composer at the top of today, with no file created yet", async () => {
     const h = createHarness();
     h.service.load();

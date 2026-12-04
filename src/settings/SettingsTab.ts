@@ -8,7 +8,7 @@ import {
   type SettingDefinitionItem,
 } from "obsidian";
 import type JournalEntriesPlugin from "../main";
-import { DEFAULT_SETTINGS, sanitizeDateProperty } from "./settings";
+import { DEFAULT_SETTINGS, sanitizeDateProperty, sanitizeTemplateFileLocation } from "./settings";
 import {
   ENTRY_FOLDER_LAYOUTS,
   sanitizeCustomFolderFormat,
@@ -23,6 +23,7 @@ import {
 
 /** The control keys this tab declares. */
 const FOLDER_KEY = "journalFolder";
+const TEMPLATE_KEY = "templateFileLocation";
 const LAYOUT_KEY = "entryFolders";
 const CUSTOM_FORMAT_KEY = "customFolderFormat";
 const FILENAME_KEY = "entryFilenames";
@@ -33,6 +34,8 @@ const SIDEBAR_KEY = "mentionsSidebar";
 
 const FOLDER_NAME = "Journal folder";
 const FOLDER_DESC = "Vault folder that holds journal entries. Created when the first entry is written.";
+const TEMPLATE_NAME = "Template file location";
+const TEMPLATE_DESC = "Vault-relative Markdown template. Supports {{date}}, {{time}}, {{title}}, and Periodic Notes date tokens.";
 const LAYOUT_NAME = "Entry folders";
 const LAYOUT_DESC =
   "Where new entries are filed. Existing entries move only when you run the " +
@@ -100,6 +103,7 @@ export class JournalSettingsTab extends PluginSettingTab {
    * is assigned there.
    */
   private pendingFolder = "";
+  private pendingTemplate = "";
 
   /**
    * Saving and refreshing on every keystroke would re-scan the vault for a
@@ -115,6 +119,17 @@ export class JournalSettingsTab extends PluginSettingTab {
     () => {
       this.plugin.settings.journalFolder = this.pendingFolder;
       void this.plugin.saveSettings().then(() => this.plugin.refreshJournal());
+    },
+    500,
+    true,
+  );
+
+  private readonly commitTemplate = debounce(
+    () => {
+      const path = sanitizeTemplateFileLocation(this.pendingTemplate);
+      if (path === null || path === this.plugin.settings.templateFileLocation) return;
+      this.plugin.settings.templateFileLocation = path;
+      void this.plugin.saveSettings();
     },
     500,
     true,
@@ -359,6 +374,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     // Seeded here as well as in display(), because on 1.13+ this is the only
     // one of the two that runs.
     this.pendingFolder = this.plugin.settings.journalFolder;
+    this.pendingTemplate = this.plugin.settings.templateFileLocation;
     this.pendingProperty = this.plugin.settings.dateProperty;
     this.pendingCustomFilenameFormat = this.plugin.settings.customFilenameFormat;
 
@@ -371,6 +387,11 @@ export class JournalSettingsTab extends PluginSettingTab {
           key: FOLDER_KEY,
           placeholder: DEFAULT_SETTINGS.journalFolder,
         },
+      },
+      {
+        name: TEMPLATE_NAME,
+        desc: TEMPLATE_DESC,
+        control: { type: "text", key: TEMPLATE_KEY, placeholder: "Templates/journal" },
       },
       {
         name: LAYOUT_NAME,
@@ -423,6 +444,7 @@ export class JournalSettingsTab extends PluginSettingTab {
    */
   getControlValue(key: string): unknown {
     if (key === FOLDER_KEY) return this.plugin.settings.journalFolder;
+    if (key === TEMPLATE_KEY) return this.plugin.settings.templateFileLocation;
     if (key === LAYOUT_KEY) return this.plugin.settings.entryFolders;
     if (key === CUSTOM_FORMAT_KEY) return this.plugin.settings.customFolderFormat;
     if (key === FILENAME_KEY) return this.plugin.settings.entryFilenames;
@@ -437,6 +459,11 @@ export class JournalSettingsTab extends PluginSettingTab {
     if (key === FOLDER_KEY) {
       this.pendingFolder = normalizeFolder(value);
       this.saveAndRefresh();
+      return;
+    }
+    if (key === TEMPLATE_KEY) {
+      this.pendingTemplate = typeof value === "string" ? value : "";
+      this.commitTemplate();
       return;
     }
     if (key === LAYOUT_KEY) {
@@ -481,6 +508,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     containerEl.empty();
 
     this.pendingFolder = this.plugin.settings.journalFolder;
+    this.pendingTemplate = this.plugin.settings.templateFileLocation;
     this.pendingProperty = this.plugin.settings.dateProperty;
     this.pendingCustomFilenameFormat = this.plugin.settings.customFilenameFormat;
 
@@ -494,6 +522,20 @@ export class JournalSettingsTab extends PluginSettingTab {
           .onChange((value) => {
             this.pendingFolder = normalizeFolder(value);
             this.saveAndRefresh();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName(TEMPLATE_NAME)
+      .setDesc(TEMPLATE_DESC)
+      .addText((text) =>
+        text
+          .setPlaceholder("Templates/journal")
+          .setValue(this.plugin.settings.templateFileLocation)
+          .onChange((value) => {
+            this.pendingTemplate = value;
+            text.inputEl.setAttribute("aria-invalid", String(sanitizeTemplateFileLocation(value) === null));
+            this.commitTemplate();
           }),
       );
 
@@ -567,6 +609,7 @@ export class JournalSettingsTab extends PluginSettingTab {
    */
   hide(): void {
     this.saveAndRefresh.run();
+    this.commitTemplate.run();
     this.commitProperty.run();
     this.commitCustomFormat.run();
     this.commitCustomFilenameFormat.run();

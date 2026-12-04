@@ -621,6 +621,26 @@ The user should never be asked:
 
 during normal capture.
 
+## Templates
+
+`templateFileLocation` is an optional vault-relative Markdown path, blank by
+default. `New journal entry` reads it through Obsidian's link resolver and
+seeds the composer without creating a file. Template read failures are logged
+and shown; capture continues with a blank composer.
+
+Use the Periodic Notes placeholders: `{{date}}`, `{{title}}`, and
+`{{time}}`, plus `{{date+1d}}`, `{{time-2h}}`, optional Moment format suffixes
+such as `{{date:dddd, MMMM D}}`, and `{{yesterday}}` / `{{tomorrow}}`.
+`{{date}}` and `{{title}}` both resolve to the timestamp filename stem, since
+journal entries have no user-supplied title. `{{time}}` uses the captured
+entry time in local `HH:mm` form. Calculated tokens use the configured
+filename format unless a Moment format suffix is present.
+
+Template frontmatter is kept out of the editor body and copied byte-for-byte
+to the new entry. The configured date property is the exception: the plugin
+sets it to the captured creation time, overriding a template value. Template
+body text is prefilled but does not commit a file until the user edits it.
+
 ## New entry position
 
 Because the timeline is reverse chronological, a newly created entry should appear at the **top of today's entries**.
@@ -1487,6 +1507,10 @@ Custom filename format (shown only for Custom)
 Date property
 ```
 
+`Template file location` is optional and vault-relative. It controls the
+composer seed and the supported Periodic Notes placeholders documented in
+`# Creating a New Entry`'s `## Templates` section.
+
 And these two, both off by default and both covered by `# Mentions` Rule 5:
 
 ```text
@@ -1995,7 +2019,9 @@ Still NOT to implement:
   pass the admission rule in `## Filename formats`
 * encryption
 * sync
-* templates
+* arbitrary template engines or custom variables; `Template file location`
+  supports only the Periodic Notes placeholders documented in
+  `# Creating a New Entry`'s `## Templates` section
 * automatic tagging
 * semantic search
 * daily summaries

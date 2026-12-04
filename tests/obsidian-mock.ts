@@ -427,6 +427,7 @@ export interface FakeFileCache {
  */
 export class FakeMetadataCache extends FakeEvents {
   frontmatter = new Map<string, Record<string, unknown>>();
+  linkpathDestinations = new Map<string, TFile>();
   /** Inline tags per path, WITHOUT the leading `#`. */
   inlineTags = new Map<string, string[]>();
   /**
@@ -437,20 +438,8 @@ export class FakeMetadataCache extends FakeEvents {
    */
   resolvedLinks: Record<string, Record<string, number>> = {};
 
-  /**
-   * NOT MODELLED — always null, deliberately, and that is not "no match
-   * found". No test resolves a linkpath: `findMentions` needs only
-   * `resolvedLinks`, and the one caller that does resolve one
-   * (`mentionsCodeBlock`'s `note:` directive) has its parser tested directly
-   * instead, because resolution itself is Obsidian's job, not this plugin's.
-   *
-   * This exists only so modules calling it type-check against the mock. A
-   * later test that genuinely needs resolution must make this map
-   * linkpath → TFile the way `resolvedLinks` above is seeded — silently
-   * accepting "nothing ever resolves" would make such a test prove nothing.
-   */
-  getFirstLinkpathDest(_linkpath: string, _sourcePath: string): TFile | null {
-    return null;
+  getFirstLinkpathDest(linkpath: string, _sourcePath: string): TFile | null {
+    return this.linkpathDestinations.get(linkpath) ?? null;
   }
 
   getFileCache(file: TFile): FakeFileCache | null {

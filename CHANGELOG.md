@@ -3,6 +3,16 @@
 The text of each GitHub release is taken from here. Starts at 1.1.0 — earlier
 versions were released without written notes.
 
+## 1.9.1
+
+### Journal entry templates
+
+Set an optional **Template file location** to prefill new entries. Templates
+support Periodic Notes placeholders including `{{date}}`, `{{title}}`,
+`{{time}}`, date calculations, `{{yesterday}}`, and `{{tomorrow}}`. Template
+frontmatter is preserved, and the configured date property is set to the
+entry's capture time.
+
 ## 1.9.0
 
 ### Custom entry filenames

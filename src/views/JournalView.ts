@@ -20,10 +20,16 @@ import {
   resolveTags,
 } from "../journal/entryTags";
 import { normalizeBodyForRender, UnsafeFrontmatterError } from "../journal/markdownDoc";
+import { renderEntryTemplate, type EntryTemplateSeed } from "../journal/entryTemplate";
 import type JournalEntriesPlugin from "../main";
 import { anchorSeed, pageAfter } from "../services/entryIndex";
 import type { JournalChange } from "../services/journalService";
-import { formatDayHeader, formatTime } from "../utils/dates";
+import {
+  entryFilenameMomentFormat,
+  formatDayHeader,
+  formatEntryFilename,
+  formatTime,
+} from "../utils/dates";
 import { scopeMatches, type JournalScope } from "./journalScope";
 import { parseSearchQuery } from "../journal/entrySearch";
 import { hitPaths, readJournalSnapshot, searchSnapshot } from "../services/journalSearch";
@@ -154,6 +160,8 @@ const DELETE_FALLBACK_MS = 2000;
 /** One entry as it currently exists in the DOM. */
 interface RenderedEntry {
   entry: JournalEntry;
+  /** Hidden template YAML carried by an uncommitted composer until file creation. */
+  templateSeed?: Pick<EntryTemplateSeed, "frontmatter" | "separator">;
   el: HTMLElement;
   bodyEl: HTMLElement;
   /** Component that owns any MarkdownRenderer output, so it can be unloaded. */
@@ -278,6 +286,7 @@ interface ComposerSnapshot {
   value: string;
   hadFocus: boolean;
   created: Date;
+  templateSeed?: Pick<EntryTemplateSeed, "frontmatter" | "separator">;
   /**
    * Whether this composer was opened by an explicit "New journal entry"
    * request (as opposed to one `reestablishComposer` itself put back) and
@@ -890,6 +899,7 @@ export class JournalView extends ItemView {
 
     await this.openComposer({
       initialValue: snapshot.value,
+      templateSeed: snapshot.templateSeed,
       // An explicit, never-typed-into request still wants the caret even if
       // it had already lost focus to background churn (another entry's
       // editor mounting, e.g.) by the exact instant `clearTimeline` ran —
@@ -913,7 +923,8 @@ export class JournalView extends ItemView {
     // close for the other claim path.
     if (this.closed || !this.composer) return;
 
-    if (isMeaningful(snapshot.value)) {
+    const untouchedTemplate = snapshot.templateSeed !== undefined && snapshot.explicitPending;
+    if (isMeaningful(snapshot.value) && !untouchedTemplate) {
       const rendered = this.composer;
       const claimedGeneration = this.generation;
       // Whether `openComposer` actually ended up focusing this composer —
@@ -1012,6 +1023,7 @@ export class JournalView extends ItemView {
         value: this.composer.editor?.getValue() ?? "",
         hadFocus: this.composer.editor?.hasFocus() ?? false,
         created: this.composer.entry.created,
+        templateSeed: this.composer.templateSeed,
         explicitPending: this.composerExplicitRequest && !this.composerHasInput,
       };
 
@@ -1036,6 +1048,7 @@ export class JournalView extends ItemView {
         value: pending.editor?.getValue() ?? "",
         hadFocus: pending.editor?.hasFocus() ?? false,
         created: pending.entry.created,
+        templateSeed: pending.templateSeed,
         // A claim in flight only ever happens once a keystroke has already
         // made the text meaningful (see `onComposerInput`) — always past
         // `composerHasInput`, so this is always `false` here. Spelled out
@@ -3029,7 +3042,32 @@ export class JournalView extends ItemView {
       await this.resetToNewest();
     }
 
-    await this.enqueueTimelineMutation(() => this.openComposer());
+    const created = new Date();
+    let templateSeed: EntryTemplateSeed | undefined;
+    const templatePath = this.plugin.settings.templateFileLocation;
+    if (templatePath) {
+      try {
+        const source = await this.plugin.repository.readTemplate(templatePath);
+        const filenameFormat = this.plugin.settings.entryFilenames;
+        const customFilenameFormat = this.plugin.settings.customFilenameFormat;
+        templateSeed = renderEntryTemplate(
+          source,
+          created,
+          formatEntryFilename(created, filenameFormat, customFilenameFormat),
+          entryFilenameMomentFormat(filenameFormat, customFilenameFormat),
+        );
+      } catch (error) {
+        console.error(`Simple Journal: could not read template ${templatePath}`, error);
+        new Notice(`Could not read journal template: ${templatePath}`);
+      }
+    }
+    if (this.closed) return;
+
+    await this.enqueueTimelineMutation(() => this.openComposer({
+      created,
+      initialValue: templateSeed?.body ?? "",
+      templateSeed,
+    }));
   }
 
   /**
@@ -3045,6 +3083,7 @@ export class JournalView extends ItemView {
   private async openComposer(
     options: {
       initialValue?: string;
+      templateSeed?: Pick<EntryTemplateSeed, "frontmatter" | "separator">;
       focus?: boolean;
       preserveExternalFocus?: boolean;
       created?: Date;
@@ -3071,6 +3110,7 @@ export class JournalView extends ItemView {
 
     const {
       initialValue = "",
+      templateSeed,
       focus = true,
       preserveExternalFocus = false,
       created = new Date(),
@@ -3100,6 +3140,7 @@ export class JournalView extends ItemView {
     };
 
     const rendered = this.createEntryEl(placeholder);
+    rendered.templateSeed = templateSeed;
     rendered.el.addClass("journal-entry-composer");
     group.prepend(rendered.el);
 
@@ -3365,7 +3406,7 @@ export class JournalView extends ItemView {
 
     let file: TFile;
     try {
-      file = await this.plugin.repository.createEntry(created, valueAtCreate);
+      file = await this.plugin.repository.createEntry(created, valueAtCreate, rendered.templateSeed);
     } catch (error) {
       console.error("Simple Journal: could not create entry", error);
       new Notice("Could not create the entry file. Your text is still here.");
@@ -3410,6 +3451,7 @@ export class JournalView extends ItemView {
       ...(indexedEntry?.collision ? { collision: indexedEntry.collision } : {}),
       tags: [],
     };
+    rendered.templateSeed = undefined;
     rendered.el.dataset.path = file.path;
     rendered.el.removeClass("journal-entry-composer");
     // Reveal the actions button now that there's a file for it to act on

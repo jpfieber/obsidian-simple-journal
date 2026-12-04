@@ -16,6 +16,23 @@ export const DEFAULT_CUSTOM_FILENAME_FORMAT = "YYYY-MM-DD-HH-mm-ss";
 /** Every format, in the order the settings dropdown offers them. */
 export const ENTRY_FILENAME_FORMATS: readonly EntryFilenameFormat[] = ["dashed", "compact", "custom"];
 
+export function entryFilenameMomentFormat(
+  format: EntryFilenameFormat,
+  customFormat = DEFAULT_CUSTOM_FILENAME_FORMAT,
+): string {
+  switch (format) {
+    case "dashed":
+      return "YYYY-MM-DD-HH-mm-ss";
+    case "compact":
+      return "YYYYMMDD_HHmmss";
+    case "custom": {
+      const validated = sanitizeCustomFilenameFormat(customFormat);
+      if (validated === null) throw new Error("Invalid custom entry filename format");
+      return validated;
+    }
+  }
+}
+
 // One expression per shape, each capturing year, month, day, hour, minute,
 // second and the optional collision suffix in that order. The shapes cannot
 // match each other's names, so at most one of these ever applies.

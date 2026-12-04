@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import { createFakeApp } from "./obsidian-mock";
 import { EntryRepository } from "../src/journal/entryRepository";
@@ -23,6 +23,23 @@ function setupWithLayout(layout: EntryFolderLayout) {
   const repo = new EntryRepository(fake as unknown as App, () => "Journal", () => layout);
   return { fake, repo };
 }
+
+describe("readTemplate", () => {
+  it("resolves the vault-relative path and reads the template through cachedRead", async () => {
+    const { fake, repo } = setup();
+    const template = fake.vault.addFile("Templates/Journal.md", "{{date}} {{title}}");
+    fake.metadataCache.linkpathDestinations.set("Templates/Journal", template);
+    const cachedRead = vi.spyOn(fake.vault, "cachedRead");
+
+    await expect(repo.readTemplate("Templates/Journal")).resolves.toBe("{{date}} {{title}}");
+    expect(cachedRead).toHaveBeenCalledWith(template);
+  });
+
+  it("refuses a template path that does not resolve", async () => {
+    const { repo } = setup();
+    await expect(repo.readTemplate("Templates/Missing")).rejects.toThrow("Template file not found");
+  });
+});
 
 // The raw suffix a conventional file has after its frontmatter block: the
 // blank-line separator, then the entry text. Used to build file contents

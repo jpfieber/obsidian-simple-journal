@@ -265,6 +265,14 @@ follows the plugin's own naming convention.
 **Journal folder** — the vault folder that holds journal entries. Defaults to
 `Journal`, and is created automatically when the first entry is written.
 
+**Template file location** — an optional vault-relative Markdown path. New
+entries start with that template's text and support Periodic Notes tokens such
+as `{{date}}`, `{{title}}`, `{{time}}`, date arithmetic, `{{yesterday}}`, and
+`{{tomorrow}}`. Both `{{date}}` and `{{title}}` resolve to the entry's generated
+filename stem. Template frontmatter is preserved, with the configured date
+property set to the entry's capture time. The template is loaded into the
+composer without creating a file until you edit it.
+
 **Entry folders** — where new entries are filed inside it: by year and month
 (the default), by year, not at all, or **Custom**. Custom reveals a Moment
 format field with a live preview, defaulting to `YYYY/YYYY-MM/YYYY-MM-DD_ddd`.

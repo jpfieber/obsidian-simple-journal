@@ -17,6 +17,8 @@ import {
 export interface JournalSettings {
   /** Vault-relative folder that holds journal entries. */
   journalFolder: string;
+  /** Vault-relative Markdown template path; blank uses the built-in entry shell. */
+  templateFileLocation: string;
   /**
    * How new entries are foldered inside `journalFolder`: by year and month,
   * by year, not at all, or with a custom Moment format. See CLAUDE.md § Storage Model.
@@ -83,6 +85,7 @@ export interface JournalSettings {
 
 export const DEFAULT_SETTINGS: JournalSettings = {
   journalFolder: "Journal",
+  templateFileLocation: "",
   entryFolders: DEFAULT_ENTRY_FOLDER_LAYOUT,
   customFolderFormat: DEFAULT_CUSTOM_FOLDER_FORMAT,
   previousCustomFolderFormats: [],
@@ -107,6 +110,19 @@ function isFilenameFormat(value: unknown): value is EntryFilenameFormat {
 // YAML key that never needs quoting, which is what lets `setCreatedProperty`
 // match and write its line literally. See CLAUDE.md § The date property.
 const PROPERTY_NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_-]*$/u;
+const INVALID_TEMPLATE_PATH_CHARS = /[\\:*?"<>|\p{Cc}]/u;
+
+/** A vault-relative template path, blank when no template is configured. */
+export function sanitizeTemplateFileLocation(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 500) return null;
+  const path = value.trim();
+  if (path === "") return "";
+  if (path.startsWith("/") || INVALID_TEMPLATE_PATH_CHARS.test(path)) return null;
+  if (path.split("/").some((part) => part === "" || part === "." || part === ".." || /[. ]$/.test(part))) {
+    return null;
+  }
+  return path;
+}
 
 /**
  * The trimmed property name, or null when it cannot be used as one. Exported
@@ -144,6 +160,8 @@ export function sanitizeSettings(stored: unknown): JournalSettings {
   if (typeof settings.journalFolder !== "string" || settings.journalFolder.trim() === "") {
     settings.journalFolder = DEFAULT_SETTINGS.journalFolder;
   }
+  settings.templateFileLocation = sanitizeTemplateFileLocation(settings.templateFileLocation) ??
+    DEFAULT_SETTINGS.templateFileLocation;
 
   if (!isLayout(settings.entryFolders)) {
     settings.entryFolders = DEFAULT_SETTINGS.entryFolders;

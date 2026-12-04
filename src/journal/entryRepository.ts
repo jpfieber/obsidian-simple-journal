@@ -5,10 +5,12 @@ import { frontmatterTags, resolveTags } from "./entryTags";
 import {
   addFrontmatterTag,
   hasCreatedLine,
+  hasFrontmatterProperty,
   hasTagsLine,
   preserveSeparator,
   replaceBody,
   setCreatedProperty,
+  setFrontmatterProperty,
   DEFAULT_DATE_PROPERTY,
   splitFrontmatter,
   stripSeparator,
@@ -937,6 +939,34 @@ export class EntryRepository {
       return addFrontmatterTag(data, tag);
     });
     return added;
+  }
+
+  /** Adds or replaces a configured single-line scalar property, preserving all other bytes. */
+  async setEntryProperty(file: TFile, key: string, value: string): Promise<void> {
+    await this.app.vault.process(file, (data) => {
+      const { frontmatter } = splitFrontmatter(data);
+      const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
+      const rawHasProperty = hasFrontmatterProperty(frontmatter, key);
+      const cacheHasProperty = !!cached && key in cached;
+
+      if (frontmatter && !cached) {
+        throw new UnsafeFrontmatterError(
+          "This entry's frontmatter could not be parsed by Obsidian; refusing to guess at it.",
+        );
+      }
+      if (rawHasProperty !== cacheHasProperty) {
+        throw new UnsafeFrontmatterError(
+          `This entry's "${key}" line does not match Obsidian's own reading of its frontmatter.`,
+        );
+      }
+      if (cacheHasProperty) {
+        if (typeof cached[key] === "object" && cached[key] !== null) {
+          throw new UnsafeFrontmatterError(`This entry's "${key}" property is not a simple scalar.`);
+        }
+      }
+
+      return setFrontmatterProperty(data, key, value);
+    });
   }
 
   /**

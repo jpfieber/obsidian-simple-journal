@@ -8,7 +8,14 @@ import {
   type SettingDefinitionItem,
 } from "obsidian";
 import type JournalEntriesPlugin from "../main";
-import { DEFAULT_SETTINGS, sanitizeDateProperty, sanitizeTemplateFileLocation } from "./settings";
+import {
+  DEFAULT_SETTINGS,
+  formatEntryPropertiesText,
+  parseEntryPropertiesText,
+  sanitizeDateProperty,
+  sanitizeEntryProperties,
+  sanitizeTemplateFileLocation,
+} from "./settings";
 import {
   ENTRY_FOLDER_LAYOUTS,
   sanitizeCustomFolderFormat,
@@ -29,6 +36,7 @@ const CUSTOM_FORMAT_KEY = "customFolderFormat";
 const FILENAME_KEY = "entryFilenames";
 const CUSTOM_FILENAME_FORMAT_KEY = "customFilenameFormat";
 const PROPERTY_KEY = "dateProperty";
+const ENTRY_PROPERTIES_KEY = "entryProperties";
 const UNDER_NOTES_KEY = "showMentionsUnderNotes";
 const SIDEBAR_KEY = "mentionsSidebar";
 
@@ -79,6 +87,9 @@ const PROPERTY_NAME = "Date property";
 const PROPERTY_DESC =
   "Frontmatter property that holds each entry's date and time. Changing it " +
   "rewrites no files: entries without it are dated by their filename.";
+const ENTRY_PROPERTIES_NAME = "Entry properties";
+const ENTRY_PROPERTIES_DESC =
+  "Properties available in the + property menu. One per line: type: Thought, Secret, Private. Leave values blank for manual entry.";
 
 const UPDATE_NAME = "Update existing entries";
 const UPDATE_DESC =
@@ -143,6 +154,7 @@ export class JournalSettingsTab extends PluginSettingTab {
 
   /** The date property field's settled value; see `pendingFolder`. */
   private pendingProperty = "";
+  private pendingEntryProperties = "";
 
   private pendingCustomFormat = "";
   private customFormatRow: Setting | null = null;
@@ -192,10 +204,25 @@ export class JournalSettingsTab extends PluginSettingTab {
       const property = sanitizeDateProperty(this.pendingProperty);
       if (property === null || property === this.plugin.settings.dateProperty) return;
       this.plugin.settings.dateProperty = property;
+      this.plugin.settings.entryProperties = sanitizeEntryProperties(
+        this.plugin.settings.entryProperties,
+        property,
+      );
       void this.plugin.saveSettings().then(() => {
         this.plugin.refreshJournal();
         this.refreshUpdateButton();
       });
+    },
+    500,
+    true,
+  );
+
+  private readonly commitEntryProperties = debounce(
+    () => {
+      const definitions = parseEntryPropertiesText(this.pendingEntryProperties, this.plugin.settings.dateProperty);
+      if (definitions === null) return;
+      this.plugin.settings.entryProperties = definitions;
+      void this.plugin.saveSettings();
     },
     500,
     true,
@@ -376,6 +403,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     this.pendingFolder = this.plugin.settings.journalFolder;
     this.pendingTemplate = this.plugin.settings.templateFileLocation;
     this.pendingProperty = this.plugin.settings.dateProperty;
+    this.pendingEntryProperties = formatEntryPropertiesText(this.plugin.settings.entryProperties);
     this.pendingCustomFilenameFormat = this.plugin.settings.customFilenameFormat;
 
     return [
@@ -419,6 +447,25 @@ export class JournalSettingsTab extends PluginSettingTab {
         control: { type: "text", key: PROPERTY_KEY, placeholder: DEFAULT_SETTINGS.dateProperty },
       },
       {
+        name: ENTRY_PROPERTIES_NAME,
+        desc: ENTRY_PROPERTIES_DESC,
+        render: (setting) => {
+          setting.addTextArea((text) => {
+            text.setValue(formatEntryPropertiesText(this.plugin.settings.entryProperties))
+              .onChange((value) => {
+                this.pendingEntryProperties = value;
+                text.inputEl.setAttribute(
+                  "aria-invalid",
+                  String(parseEntryPropertiesText(value, this.plugin.settings.dateProperty) === null),
+                );
+                this.commitEntryProperties();
+              });
+            text.inputEl.spellcheck = false;
+            text.inputEl.setAttribute("aria-label", ENTRY_PROPERTIES_NAME);
+          });
+        },
+      },
+      {
         name: UPDATE_NAME,
         desc: UPDATE_DESC,
         render: (setting) => this.renderUpdateButton(setting),
@@ -450,6 +497,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     if (key === FILENAME_KEY) return this.plugin.settings.entryFilenames;
     if (key === CUSTOM_FILENAME_FORMAT_KEY) return this.plugin.settings.customFilenameFormat;
     if (key === PROPERTY_KEY) return this.plugin.settings.dateProperty;
+    if (key === ENTRY_PROPERTIES_KEY) return formatEntryPropertiesText(this.plugin.settings.entryProperties);
     if (key === UNDER_NOTES_KEY) return this.plugin.settings.showMentionsUnderNotes;
     if (key === SIDEBAR_KEY) return this.plugin.settings.mentionsSidebar;
     return undefined;
@@ -492,6 +540,11 @@ export class JournalSettingsTab extends PluginSettingTab {
       this.commitProperty();
       return;
     }
+    if (key === ENTRY_PROPERTIES_KEY) {
+      this.pendingEntryProperties = typeof value === "string" ? value : "";
+      this.commitEntryProperties();
+      return;
+    }
     if (key === UNDER_NOTES_KEY || key === SIDEBAR_KEY) {
       this.setToggle(key, value === true);
     }
@@ -510,6 +563,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     this.pendingFolder = this.plugin.settings.journalFolder;
     this.pendingTemplate = this.plugin.settings.templateFileLocation;
     this.pendingProperty = this.plugin.settings.dateProperty;
+    this.pendingEntryProperties = formatEntryPropertiesText(this.plugin.settings.entryProperties);
     this.pendingCustomFilenameFormat = this.plugin.settings.customFilenameFormat;
 
     new Setting(containerEl)
@@ -580,6 +634,23 @@ export class JournalSettingsTab extends PluginSettingTab {
           }),
       );
 
+    new Setting(containerEl)
+      .setName(ENTRY_PROPERTIES_NAME)
+      .setDesc(ENTRY_PROPERTIES_DESC)
+      .addTextArea((text) => {
+        text
+          .setValue(formatEntryPropertiesText(this.plugin.settings.entryProperties))
+          .onChange((value) => {
+            this.pendingEntryProperties = value;
+            text.inputEl.setAttribute(
+              "aria-invalid",
+              String(parseEntryPropertiesText(value, this.plugin.settings.dateProperty) === null),
+            );
+            this.commitEntryProperties();
+          });
+        text.inputEl.spellcheck = false;
+      });
+
     this.renderUpdateButton(new Setting(containerEl).setName(UPDATE_NAME).setDesc(UPDATE_DESC));
 
     new Setting(containerEl)
@@ -611,6 +682,7 @@ export class JournalSettingsTab extends PluginSettingTab {
     this.saveAndRefresh.run();
     this.commitTemplate.run();
     this.commitProperty.run();
+    this.commitEntryProperties.run();
     this.commitCustomFormat.run();
     this.commitCustomFilenameFormat.run();
   }

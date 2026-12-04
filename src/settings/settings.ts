@@ -19,6 +19,7 @@ export interface JournalSettings {
   journalFolder: string;
   /** Vault-relative Markdown template path; blank uses the built-in entry shell. */
   templateFileLocation: string;
+  entryProperties: EntryPropertyDefinition[];
   /**
    * How new entries are foldered inside `journalFolder`: by year and month,
   * by year, not at all, or with a custom Moment format. See CLAUDE.md § Storage Model.
@@ -83,9 +84,15 @@ export interface JournalSettings {
   mentionsFooterCollapsed: boolean;
 }
 
+export interface EntryPropertyDefinition {
+  name: string;
+  values: string[];
+}
+
 export const DEFAULT_SETTINGS: JournalSettings = {
   journalFolder: "Journal",
   templateFileLocation: "",
+  entryProperties: [],
   entryFolders: DEFAULT_ENTRY_FOLDER_LAYOUT,
   customFolderFormat: DEFAULT_CUSTOM_FOLDER_FORMAT,
   previousCustomFolderFormats: [],
@@ -132,6 +139,65 @@ export function sanitizeDateProperty(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return PROPERTY_NAME.test(trimmed) ? trimmed : null;
+}
+
+/** Validates the configured property menu, dropping invalid/reserved entries. */
+export function sanitizeEntryProperties(
+  value: unknown,
+  dateProperty = DEFAULT_DATE_PROPERTY,
+): EntryPropertyDefinition[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const reserved = new Set(["tag", "tags", dateProperty.toLowerCase()]);
+  const definitions: EntryPropertyDefinition[] = [];
+
+  for (const candidate of value.slice(0, 50)) {
+    if (typeof candidate !== "object" || candidate === null) continue;
+    const raw = candidate as { name?: unknown; values?: unknown };
+    const name = typeof raw.name === "string" ? raw.name.trim() : "";
+    if (!PROPERTY_NAME.test(name) || reserved.has(name.toLowerCase()) || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+
+    const values = Array.isArray(raw.values)
+      ? [...new Set(raw.values
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0 && item.length <= 500 && !/[\r\n,\p{Cc}]/u.test(item)))]
+        .slice(0, 100)
+      : [];
+    definitions.push({ name, values });
+  }
+
+  return definitions;
+}
+
+export function parseEntryPropertiesText(
+  value: unknown,
+  dateProperty = DEFAULT_DATE_PROPERTY,
+): EntryPropertyDefinition[] | null {
+  if (typeof value !== "string" || value.length > 10_000) return null;
+  const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const definitions: EntryPropertyDefinition[] = [];
+
+  for (const line of lines) {
+    const colon = line.indexOf(":");
+    if (colon < 1) return null;
+    const name = line.slice(0, colon).trim();
+    const valuesText = line.slice(colon + 1).trim();
+    const values = valuesText ? valuesText.split(",").map((item) => item.trim()) : [];
+    if (values.some((item) => item === "")) return null;
+    definitions.push({ name, values });
+  }
+
+  const sanitized = sanitizeEntryProperties(definitions, dateProperty);
+  if (sanitized.length !== definitions.length) return null;
+  return sanitized.every((definition, index) => definition.values.length === definitions[index].values.length)
+    ? sanitized
+    : null;
+}
+
+export function formatEntryPropertiesText(definitions: readonly EntryPropertyDefinition[]): string {
+  return definitions.map(({ name, values }) => `${name}:${values.length ? ` ${values.join(", ")}` : ""}`).join("\n");
 }
 
 /**
@@ -185,6 +251,7 @@ export function sanitizeSettings(stored: unknown): JournalSettings {
     : [];
 
   settings.dateProperty = sanitizeDateProperty(settings.dateProperty) ?? DEFAULT_SETTINGS.dateProperty;
+  settings.entryProperties = sanitizeEntryProperties(settings.entryProperties, settings.dateProperty);
 
   if (typeof settings.showMentionsUnderNotes !== "boolean") {
     settings.showMentionsUnderNotes = DEFAULT_SETTINGS.showMentionsUnderNotes;

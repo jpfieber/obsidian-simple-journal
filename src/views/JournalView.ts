@@ -47,6 +47,7 @@ import {
 import { createMountLifecycle, type MountLifecycle } from "./mountLifecycle";
 import { createTimelineDom, type TimelineDom } from "./timelineDom";
 import { createTagAdder } from "./entryTagAdder";
+import { createEntryPropertyAdder } from "./entryPropertyAdder";
 import { TextareaEditor } from "./TextareaEditor";
 
 export const VIEW_TYPE_JOURNAL = "simple-journal-timeline";
@@ -1897,6 +1898,8 @@ export class JournalView extends ItemView {
     // `commitComposer` reveals both together.
     const tagAddEl = headerEl.createDiv({ cls: "journal-entry-tag-adder" });
     if (!entry.file) tagAddEl.addClass("journal-entry-actions-pending");
+    const propertyAddEl = headerEl.createDiv({ cls: "journal-entry-property-adder" });
+    if (!entry.file) propertyAddEl.addClass("journal-entry-actions-pending");
 
     // Hidden until hover/focus (see styles.css) — the timeline is a writing
     // surface, not a dashboard, so nothing but the timestamp is visible at rest.
@@ -2002,6 +2005,20 @@ export class JournalView extends ItemView {
       entryTags: () =>
         rendered.entry.file ? frontmatterTags(this.app.metadataCache.getFileCache(rendered.entry.file)) : [],
       commit: (tag) => this.addTagToEntry(rendered, tag),
+    });
+
+    createEntryPropertyAdder(propertyAddEl, {
+      definitions: () => this.plugin.settings.entryProperties,
+      currentValue: (name) => {
+        const frontmatter = rendered.entry.file
+          ? this.app.metadataCache.getFileCache(rendered.entry.file)?.frontmatter
+          : undefined;
+        const value = frontmatter?.[name] as unknown;
+        return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+          ? String(value)
+          : "";
+      },
+      commit: (name, value) => this.setPropertyOnEntry(rendered, name, value),
     });
 
     // Same code path as the "Change entry time" menu item below, so the two
@@ -2120,7 +2137,7 @@ export class JournalView extends ItemView {
         if (
           target instanceof Element &&
           target.closest(
-            ".journal-entry-body, .journal-entry-actions, .journal-entry-time, .journal-entry-tag, .journal-entry-tag-adder",
+            ".journal-entry-body, .journal-entry-actions, .journal-entry-time, .journal-entry-tag, .journal-entry-tag-adder, .journal-entry-property-adder",
           )
         ) {
           return;
@@ -2853,6 +2870,26 @@ export class JournalView extends ItemView {
     }
   }
 
+  private async setPropertyOnEntry(rendered: RenderedEntry, name: string, value: string): Promise<void> {
+    const file = rendered.entry.file;
+    if (!file) return;
+    if (this.app.vault.getAbstractFileByPath(file.path) !== file) return;
+
+    await this.flushSave(rendered);
+    if (this.closed) return;
+
+    try {
+      await this.plugin.repository.setEntryProperty(file, name, value);
+    } catch (error) {
+      console.error(`Simple Journal: could not update property ${name}`, file.path, error);
+      new Notice(
+        error instanceof UnsafeFrontmatterError
+          ? `This entry's "${name}" property is not written in a form that can be edited safely here.`
+          : `Could not update "${name}". See the developer console for details.`,
+      );
+    }
+  }
+
   private async flushSave(rendered: RenderedEntry): Promise<void> {
     await flushSaveEntry(rendered, this.saveDeps);
   }
@@ -3458,6 +3495,7 @@ export class JournalView extends ItemView {
     // (see createEntryEl's doc on why it starts hidden for the composer).
     rendered.el.querySelector<HTMLElement>(".journal-entry-actions")?.removeClass("journal-entry-actions-pending");
     rendered.el.querySelector<HTMLElement>(".journal-entry-tag-adder")?.removeClass("journal-entry-actions-pending");
+    rendered.el.querySelector<HTMLElement>(".journal-entry-property-adder")?.removeClass("journal-entry-actions-pending");
     // Same moment: the timestamp button was disabled for the exact same
     // reason (see createEntryEl) and is now correctable too.
     const timeButton = rendered.el.querySelector<HTMLButtonElement>(".journal-entry-time");

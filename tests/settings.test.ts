@@ -5,9 +5,35 @@
  * it testable at all: the loading around it needs a real Obsidian `Plugin`.
  */
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, sanitizeSettings } from "../src/settings/settings";
+import {
+  DEFAULT_SETTINGS,
+  formatEntryPropertiesText,
+  parseEntryPropertiesText,
+  sanitizeSettings,
+} from "../src/settings/settings";
 
 describe("sanitizeSettings", () => {
+  it("parses and formats one property per line", () => {
+    const parsed = parseEntryPropertiesText("type: Thought, Secret, Private\nmood:");
+    expect(parsed).toEqual([
+      { name: "type", values: ["Thought", "Secret", "Private"] },
+      { name: "mood", values: [] },
+    ]);
+    expect(formatEntryPropertiesText(parsed ?? [])).toBe("type: Thought, Secret, Private\nmood:");
+  });
+
+  it("rejects malformed, duplicate, reserved, and ambiguous value definitions", () => {
+    for (const invalid of [
+      "type Thought, Secret",
+      "type: Thought,",
+      "type: Thought\nTYPE: Secret",
+      "tags: private",
+      "created: date-only",
+    ]) {
+      expect(parseEntryPropertiesText(invalid)).toBeNull();
+    }
+  });
+
   it("accepts custom layouts and validates current and previously used formats", () => {
     const settings = sanitizeSettings({
       entryFolders: "custom",
@@ -34,6 +60,23 @@ describe("sanitizeSettings", () => {
       .toBe(DEFAULT_SETTINGS.customFilenameFormat);
   });
 
+  it("keeps valid entry property definitions and excludes duplicates and reserved keys", () => {
+    expect(sanitizeSettings({
+      dateProperty: "created_time",
+      entryProperties: [
+        { name: "type", values: ["Thought", "Secret", "Private"] },
+        { name: "TYPE", values: ["duplicate"] },
+        { name: "tags", values: ["work"] },
+        { name: "created_time", values: ["2026"] },
+        { name: "mood", values: [] },
+        { name: "two words", values: ["invalid"] },
+      ],
+    }).entryProperties).toEqual([
+      { name: "type", values: ["Thought", "Secret", "Private"] },
+      { name: "mood", values: [] },
+    ]);
+  });
+
   it("returns the defaults for a file that is not an object", () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings(undefined)).toEqual(DEFAULT_SETTINGS);
@@ -57,6 +100,7 @@ describe("sanitizeSettings", () => {
     ).toEqual({
       journalFolder: "Diary/Entries",
       templateFileLocation: "",
+      entryProperties: [],
       showMentionsUnderNotes: true,
       mentionsSidebar: true,
       mentionsFooterCollapsed: true,

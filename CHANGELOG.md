@@ -3,6 +3,15 @@
 The text of each GitHub release is taken from here. Starts at 1.1.0 — earlier
 versions were released without written notes.
 
+## Unreleased
+
+### Add properties from the journal
+
+Configure properties and optional values in settings, then add or change them
+from **+ property** beside **+ tag** in the timeline. For example, configure
+`type: Thought, Secret, Private` to choose a value, or leave values blank for
+manual entry. Other frontmatter and the entry text remain untouched.
+
 ## 1.9.1
 
 ### Journal entry templates

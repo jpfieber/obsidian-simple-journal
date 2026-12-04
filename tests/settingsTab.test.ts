@@ -32,6 +32,7 @@ interface FakePlugin {
     customFilenameFormat: string;
     previousCustomFilenameFormats: string[];
     dateProperty: string;
+    entryProperties: Array<{ name: string; values: string[] }>;
     showMentionsUnderNotes: boolean;
     mentionsSidebar: boolean;
   };
@@ -62,6 +63,7 @@ function setup(initialFolder = DEFAULT_SETTINGS.journalFolder) {
       customFilenameFormat: DEFAULT_SETTINGS.customFilenameFormat,
       previousCustomFilenameFormats: [],
       dateProperty: "created",
+      entryProperties: [],
       showMentionsUnderNotes: false,
       mentionsSidebar: false,
     },
@@ -234,6 +236,7 @@ describe("mentions toggles", () => {
       "Filename format",
       "Custom filename format",
       "Date property",
+      "Entry properties",
       "Update existing entries",
       "Show mentions under notes",
       "Mentions sidebar",
@@ -260,6 +263,26 @@ describe("mentions toggles", () => {
     tab.setControlValue("templateFileLocation", "Templates/Journal");
     tab.hide();
     expect(plugin.settings.templateFileLocation).toBe("Templates/Journal");
+  });
+
+  it("debounces configured properties and keeps the last valid list on malformed input", async () => {
+    const { tab, plugin, saveSettings } = setup();
+    tab.setControlValue("entryProperties", "type: Thought, Secret, Private\nmood:");
+    expect(plugin.settings.entryProperties).toEqual([]);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(plugin.settings.entryProperties).toEqual([
+      { name: "type", values: ["Thought", "Secret", "Private"] },
+      { name: "mood", values: [] },
+    ]);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+
+    tab.setControlValue("entryProperties", "not a definition");
+    await vi.runAllTimersAsync();
+    expect(plugin.settings.entryProperties).toEqual([
+      { name: "type", values: ["Thought", "Secret", "Private"] },
+      { name: "mood", values: [] },
+    ]);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 
   it("reads a toggle's current value", () => {

@@ -41,6 +41,40 @@ describe("readTemplate", () => {
   });
 });
 
+describe("setEntryProperty", () => {
+  it("adds one property line without changing the existing frontmatter or body", async () => {
+    const { fake, repo } = setup();
+    const data = `---\ncreated: "2026-08-12T22:41:52+03:00"\nmood: calm\n---\n\nBody.\n`;
+    const file = fake.vault.addFile("Journal/2026/08/2026-08-12-22-41-52.md", data);
+    fake.metadataCache.frontmatter.set(file.path, { created: "2026-08-12T22:41:52+03:00", mood: "calm" });
+
+    await expect(repo.setEntryProperty(file, "type", "Private")).resolves.toBeUndefined();
+    expect(fake.vault.contents.get(file.path)).toBe(
+      `---\ncreated: "2026-08-12T22:41:52+03:00"\nmood: calm\ntype: "Private"\n---\n\nBody.\n`,
+    );
+  });
+
+  it("updates a parsed scalar and avoids writing when the value is unchanged", async () => {
+    const { fake, repo } = setup();
+    const data = `---\ntype: Thought\n---\nBody.`;
+    const file = fake.vault.addFile("Journal/2026/08/2026-08-12-22-41-52.md", data);
+    fake.metadataCache.frontmatter.set(file.path, { type: "Thought" });
+
+    await expect(repo.setEntryProperty(file, "type", "Secret")).resolves.toBeUndefined();
+    expect(fake.vault.contents.get(file.path)).toBe(`---\ntype: "Secret"\n---\nBody.`);
+  });
+
+  it("refuses an existing raw key that Obsidian does not report", async () => {
+    const { fake, repo } = setup();
+    const data = `---\ntype: Thought\n---\nBody.`;
+    const file = fake.vault.addFile("Journal/2026/08/2026-08-12-22-41-52.md", data);
+    fake.metadataCache.frontmatter.set(file.path, { created: "2026-08-12" });
+
+    await expect(repo.setEntryProperty(file, "type", "Secret")).rejects.toBeInstanceOf(UnsafeFrontmatterError);
+    expect(fake.vault.contents.get(file.path)).toBe(data);
+  });
+});
+
 // The raw suffix a conventional file has after its frontmatter block: the
 // blank-line separator, then the entry text. Used to build file contents
 // below (that's what `splitFrontmatter` itself sees on disk).

@@ -296,6 +296,12 @@ completely. Changing it rewrites no files. An entry that doesn't have the new
 property is dated by its filename instead, until **Update existing entries**
 adds it.
 
+**Entry properties** — configure properties available from **+ property** in
+the journal header. Add one per line, with optional comma-separated choices:
+`type: Thought, Secret, Private`. Leave the values blank for manual entry.
+The menu can add or change a scalar property without rewriting other
+frontmatter or the entry text; unsupported YAML shapes are left untouched.
+
 **Update existing entries** — a button, enabled while any entry is out of line
 with the three settings above. It moves entries into the folder shape, renames
 them into the filename format, and adds the date property where it is missing,

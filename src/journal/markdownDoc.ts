@@ -314,6 +314,63 @@ export function setCreatedProperty(data: string, value: string, key = DEFAULT_DA
   return opening + newLine + frontmatter.slice(opening.length) + body;
 }
 
+const ENTRY_PROPERTY_NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_-]*$/u;
+
+function entryPropertyLine(key: string, flags: "m" | "gm"): RegExp {
+  const escaped = key.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+  return new RegExp(`^${escaped}:[ \\t]*[^\\r\\n]*`, flags);
+}
+
+function assertSafeEntryProperty(frontmatter: string, key: string): void {
+  const matches = frontmatter.match(entryPropertyLine(key, "gm")) ?? [];
+  if (matches.length > 1) {
+    throw new UnsafeFrontmatterError(`This entry's frontmatter has more than one "${key}" property.`);
+  }
+  if (matches.length === 0) return;
+
+  const match = entryPropertyLine(key, "m").exec(frontmatter)!;
+  const value = match[0].slice(match[0].indexOf(":") + 1).trim();
+  if (value.startsWith("|") || value.startsWith(">") || value.startsWith("[") || value.startsWith("{")) {
+    throw new UnsafeFrontmatterError(`This entry's "${key}" property is not a simple scalar.`);
+  }
+  if (/(^|[ \t])#/.test(value)) {
+    throw new UnsafeFrontmatterError(`This entry's "${key}" property has a trailing comment.`);
+  }
+  const rest = frontmatter.slice(match.index + match[0].length);
+  if (/^\r?\n(?:[ \t]+\S|-[ \t])/.test(rest)) {
+    throw new UnsafeFrontmatterError(`This entry's "${key}" property continues onto another line.`);
+  }
+}
+
+/** Adds or replaces one single-line scalar property without reserializing YAML. */
+export function setFrontmatterProperty(data: string, key: string, value: string): string {
+  if (!ENTRY_PROPERTY_NAME.test(key) || !value || /[\r\n\p{Cc}]/u.test(value)) {
+    throw new UnsafeFrontmatterError("The property name or value is not a safe single-line scalar.");
+  }
+
+  const { frontmatter, body } = splitFrontmatter(data);
+  const quoted = JSON.stringify(value);
+  if (!frontmatter) return `---\n${key}: ${quoted}\n---\n${data}`;
+
+  assertSafeEntryProperty(frontmatter, key);
+  const line = entryPropertyLine(key, "m");
+  if (line.test(frontmatter)) {
+    return frontmatter.replace(line, () => `${key}: ${quoted}`) + body;
+  }
+
+  const closing = /---[ \t]*(?:\r?\n)?$/.exec(frontmatter);
+  if (!closing) throw new UnsafeFrontmatterError("This entry's frontmatter delimiter is not safe to edit.");
+  const newline = frontmatter.includes("\r\n") ? "\r\n" : "\n";
+  const before = frontmatter.slice(0, closing.index);
+  const separator = before.endsWith("\n") ? "" : newline;
+  return before + separator + `${key}: ${quoted}${newline}` + frontmatter.slice(closing.index) + body;
+}
+
+/** Whether a top-level property line exists, used to cross-check Obsidian's parse. */
+export function hasFrontmatterProperty(frontmatter: string, key: string): boolean {
+  return entryPropertyLine(key, "m").test(frontmatter);
+}
+
 // A top-level `tags:` or `tag:` key line, case-insensitive — the same keys
 // Obsidian's own `parseFrontMatterTags` reads (`/^tags?$/i`). Anchored at
 // column 0, so an indented `tags:` belonging to a nested mapping never

@@ -465,7 +465,9 @@ names the property that holds an entry's date and time, and everything this
 section says about `created` applies to whatever it names: the plugin reads it,
 writes it into a new entry, and rewrites only its line on a time correction.
 Apart from a tag the user adds from the timeline (`# Tags` Rule 2), it
-remains the only property the plugin writes.
+remains the only property the plugin writes unless the user explicitly adds or
+changes a configured entry property through the timeline (`## Configured entry
+properties` below).
 
 It exists because `created` is a common name, and a user whose other tooling
 already writes something else there — a date-only `created: 2026-09-09`, say —
@@ -500,6 +502,28 @@ already has the property is left alone, whatever its value says.
 property name in practical use, keeps the name a plain YAML key that never
 needs quoting, and keeps the line match in `setCreatedProperty` a literal one.
 Anything else is rejected by `sanitizeSettings` and the default stands.
+
+## Configured entry properties
+
+`entryProperties` configures the names and optional allowed values exposed by
+the entry header's **+ property** control, immediately to the right of **+
+tag**. The settings editor uses one definition per line:
+
+```text
+type: Thought, Secret, Private
+mood:
+```
+
+A definition with values opens a value selector; one without values asks for a
+manual single-line value. Only properties listed here can be written through
+this control. The configured date property and `tag`/`tags` are reserved.
+
+The control adds a missing property or replaces an existing scalar. It writes
+only that property line, quoted as a YAML string; it never reserializes the
+frontmatter or touches the entry body. Duplicates, collections, multiline
+values, malformed frontmatter, and disagreements with Obsidian's parsed
+frontmatter are refused with a Notice. Choosing the current manual value is
+still an explicit user write; cancellation or Escape writes nothing.
 
 ---
 
@@ -1505,6 +1529,7 @@ Custom format (shown only for Custom)
 Filename format
 Custom filename format (shown only for Custom)
 Date property
+Entry properties
 ```
 
 `Template file location` is optional and vault-relative. It controls the

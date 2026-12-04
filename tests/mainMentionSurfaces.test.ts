@@ -84,6 +84,7 @@ function setup(entryCount = 2): Setup {
   plugin.settings = {
     journalFolder: "Diary",
     templateFileLocation: "",
+    entryProperties: [],
     entryFolders: "year-month",
     customFolderFormat: "YYYY/YYYY-MM/YYYY-MM-DD_ddd",
     previousCustomFolderFormats: [],

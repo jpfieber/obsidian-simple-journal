@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   preserveSeparator,
   replaceBody,
+  hasFrontmatterProperty,
+  setFrontmatterProperty,
   setCreatedProperty,
   splitFrontmatter,
   stripSeparator,
@@ -316,6 +318,43 @@ describe("setCreatedProperty", () => {
     const before = splitFrontmatter(input).body;
     const after = splitFrontmatter(setCreatedProperty(input, NEW_VALUE)).body;
     expect(after).toBe(before);
+  });
+});
+
+describe("setFrontmatterProperty", () => {
+  it("appends a quoted scalar without changing other frontmatter or the body", () => {
+    const data = `---\ncreated: "2026-08-12T22:41:52+03:00"\nmood: calm\n---\n\nBody.\n`;
+    expect(setFrontmatterProperty(data, "type", "Private: notes")).toBe(
+      `---\ncreated: "2026-08-12T22:41:52+03:00"\nmood: calm\ntype: "Private: notes"\n---\n\nBody.\n`,
+    );
+  });
+
+  it("updates only the selected scalar and preserves CRLF", () => {
+    const data = `---\r\ntype: Thought\r\ncreated: value\r\n---\r\nBody.\r\n`;
+    expect(setFrontmatterProperty(data, "type", "Secret")).toBe(
+      `---\r\ntype: "Secret"\r\ncreated: value\r\n---\r\nBody.\r\n`,
+    );
+  });
+
+  it("creates a frontmatter block when none exists", () => {
+    expect(setFrontmatterProperty("Body.\n", "type", "Thought"))
+      .toBe(`---\ntype: "Thought"\n---\nBody.\n`);
+  });
+
+  it("recognizes only top-level property lines", () => {
+    expect(hasFrontmatterProperty("---\ncontext:\n  type: Thought\n---\n", "type")).toBe(false);
+    expect(hasFrontmatterProperty("---\ntype: Thought\n---\n", "type")).toBe(true);
+  });
+
+  it("refuses duplicates and non-scalar YAML", () => {
+    for (const data of [
+      `---\ntype: Thought\ntype: Secret\n---\n`,
+      `---\ntype: [Thought, Secret]\n---\n`,
+      `---\ntype: |\n  Secret\n---\n`,
+      `---\ntype:\n  nested: Secret\n---\n`,
+    ]) {
+      expect(() => setFrontmatterProperty(data, "type", "Private")).toThrow(UnsafeFrontmatterError);
+    }
   });
 });
 

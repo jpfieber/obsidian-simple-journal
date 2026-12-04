@@ -1016,7 +1016,8 @@
    .journal-entry-actions — hover or focus on desktop, always on (dimmed on
    mobile) where there is no hover — so at rest the header is still only the
    timestamp. */
-.journal-entry-tag-adder {
+.journal-entry-tag-adder,
+.journal-entry-property-adder {
   display: flex;
   align-items: center;
   opacity: 0;
@@ -1024,21 +1025,26 @@
 }
 
 .journal-entry:hover .journal-entry-tag-adder,
-.journal-entry-tag-adder:focus-within {
+.journal-entry-tag-adder:focus-within,
+.journal-entry:hover .journal-entry-property-adder,
+.journal-entry-property-adder:focus-within {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .journal-entry-tag-adder {
+  .journal-entry-tag-adder,
+  .journal-entry-property-adder {
     opacity: 1;
   }
 }
 
-.is-mobile .journal-entry-tag-adder {
+.is-mobile .journal-entry-tag-adder,
+.is-mobile .journal-entry-property-adder {
   opacity: 0.5;
 }
 
-.is-mobile .journal-entry-tag-adder:focus-within {
+.is-mobile .journal-entry-tag-adder:focus-within,
+.is-mobile .journal-entry-property-adder:focus-within {
   opacity: 1;
 }
 
@@ -1047,8 +1053,11 @@
    (Obsidian's `button:not(.clickable-icon)` and bare `button` rules, the
    `mobile-tap` flash, the erased focus ring). */
 .journal-entry-tag-adder .journal-entry-tag-add,
+.journal-entry-property-adder .journal-entry-property-add,
 .journal-entry-tag-adder .journal-entry-tag-add:hover,
-.journal-entry-tag-adder .journal-entry-tag-add.mobile-tap {
+.journal-entry-property-adder .journal-entry-property-add:hover,
+.journal-entry-tag-adder .journal-entry-tag-add.mobile-tap,
+.journal-entry-property-adder .journal-entry-property-add.mobile-tap {
   padding: 0;
   height: auto;
   border: none;
@@ -1063,7 +1072,9 @@
 }
 
 .journal-entry-tag-adder .journal-entry-tag-add:hover,
-.journal-entry-tag-adder .journal-entry-tag-add:focus-visible {
+.journal-entry-tag-adder .journal-entry-tag-add:focus-visible,
+.journal-entry-property-adder .journal-entry-property-add:hover,
+.journal-entry-property-adder .journal-entry-property-add:focus-visible {
   color: var(--text-accent);
 }
 
@@ -1071,8 +1082,16 @@
   box-shadow: 0 0 0 3px var(--background-modifier-border-focus);
 }
 
+.journal-entry-property-adder .journal-entry-property-add:focus-visible {
+  box-shadow: 0 0 0 3px var(--background-modifier-border-focus);
+}
+
 @media (forced-colors: active) {
   .journal-entry-tag-adder .journal-entry-tag-add:focus-visible {
+    outline: 2px solid ButtonText;
+  }
+
+  .journal-entry-property-adder .journal-entry-property-add:focus-visible {
     outline: 2px solid ButtonText;
   }
 }
@@ -1081,8 +1100,27 @@
   display: none;
 }
 
+.journal-entry-property-adder .journal-entry-property-add[hidden] {
+  display: none;
+}
+
 .journal-entry-tag-input {
   width: 10em;
+  height: auto;
+  padding: 0 var(--size-2-2);
+  font-size: var(--font-ui-smaller);
+}
+
+.journal-entry-property-editor {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+}
+
+.journal-entry-property-select,
+.journal-entry-property-input {
+  width: auto;
+  max-width: 13em;
   height: auto;
   padding: 0 var(--size-2-2);
   font-size: var(--font-ui-smaller);

@@ -20,6 +20,7 @@ import {
   resolveTags,
 } from "../journal/entryTags";
 import { normalizeBodyForRender, UnsafeFrontmatterError } from "../journal/markdownDoc";
+import { entryHasPropertyValue } from "../journal/entryProperties";
 import { renderEntryTemplate, type EntryTemplateSeed } from "../journal/entryTemplate";
 import type JournalEntriesPlugin from "../main";
 import { anchorSeed, pageAfter } from "../services/entryIndex";
@@ -2937,6 +2938,7 @@ export class JournalView extends ItemView {
     // Skipped entirely when unscoped, so `this.index` stays the live alias.
     if (this.journalScope !== null) {
       await this.reresolveTextScope(changes);
+      this.reresolvePropertyScope(changes);
       this.index = this.scopedIndex();
     }
 
@@ -3772,6 +3774,35 @@ export class JournalView extends ItemView {
     this.journalScope = { ...scope, paths };
   }
 
+  private reresolvePropertyScope(changes: JournalChange[]): void {
+    const scope = this.journalScope;
+    if (scope === null || scope.kind !== "property") return;
+    const entries = this.plugin.journal.getEntries();
+    const matches = (entry: JournalEntry): boolean => entryHasPropertyValue(
+      entry.file ? this.app.metadataCache.getFileCache(entry.file)?.frontmatter : undefined,
+      scope.property,
+      scope.value,
+    );
+
+    if (changes.some((change) => change.kind === "reload")) {
+      this.journalScope = { ...scope, paths: new Set(entries.filter(matches).map((entry) => entry.file.path)) };
+      return;
+    }
+
+    const touched = new Set(changes.flatMap((change) => {
+      if ("entry" in change) return [change.entry.file.path];
+      return change.kind === "removed" ? [change.path] : [];
+    }));
+    if (touched.size === 0) return;
+
+    const paths = new Set(scope.paths);
+    for (const path of touched) paths.delete(path);
+    for (const entry of entries) {
+      if (touched.has(entry.file.path) && matches(entry)) paths.add(entry.file.path);
+    }
+    this.journalScope = { ...scope, paths };
+  }
+
   private scopedIndex(): JournalEntry[] {
     const all = this.plugin.journal.getEntries();
     const scope = this.journalScope;
@@ -3816,17 +3847,19 @@ export class JournalView extends ItemView {
     // say that without inspecting the text.
     if (scope.kind === "tag") {
       inner.createSpan({ cls: "journal-scope-tag", text: `#${scope.tag}` });
+    } else if (scope.kind === "property") {
+      inner.createSpan({ cls: "journal-scope-property", text: `${scope.property}: ${scope.value}` });
     } else {
       inner.createSpan({ cls: "journal-scope-query", text: `“${scope.query}”` });
     }
 
     const clear = new ButtonComponent(inner)
       .setIcon("x")
-      .setTooltip("Clear tag filter")
+      .setTooltip("Clear filter")
       .setClass("clickable-icon");
     clear.buttonEl.addClass("journal-scope-clear");
     clear.onClick(() => {
-      this.requestTagScope(null);
+      this.requestScope(null);
     });
   }
 
@@ -3842,7 +3875,7 @@ export class JournalView extends ItemView {
     if (target?.closest(".journal-entry")) return;
 
     event.preventDefault();
-    this.requestTagScope(null);
+    this.requestScope(null);
   }
 
   /**
@@ -3901,9 +3934,8 @@ export class JournalView extends ItemView {
   }
 
   /**
-   * The active TAG scope's tag, or null — null also while a TEXT scope is
-   * active, which is correct for every caller: they ask this to decide what
-   * to preselect or clear in a tag suggester, and a text scope is neither.
+  * The active TAG scope's tag, or null while a property or text scope is
+  * active. Callers use this only to preselect or clear a tag suggester.
    */
   activeTagScope(): string | null {
     return this.journalScope?.kind === "tag" ? this.journalScope.tag : null;
@@ -3935,6 +3967,23 @@ export class JournalView extends ItemView {
     if (tag === null) return this.setScope(null);
     const next = normalizeTag(tag);
     return this.setScope(next === "" ? null : { kind: "tag", tag: next });
+  }
+
+  async setPropertyScope(property: string | null, value?: string): Promise<void> {
+    if (property === null || value === undefined) return this.setScope(null);
+    const paths = new Set(this.plugin.journal.getEntries().filter((entry) => entryHasPropertyValue(
+      entry.file ? this.app.metadataCache.getFileCache(entry.file)?.frontmatter : undefined,
+      property,
+      value,
+    )).map((entry) => entry.file.path));
+    return this.setScope({ kind: "property", property, value, paths });
+  }
+
+  requestPropertyScope(property: string | null, value?: string): void {
+    this.setPropertyScope(property, value).catch((error: unknown) => {
+      console.error("Simple Journal: could not change the property filter", error);
+      new Notice("Could not change the property filter. See the developer console.");
+    });
   }
 
   /**

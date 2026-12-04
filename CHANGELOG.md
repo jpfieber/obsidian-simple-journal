@@ -3,6 +3,15 @@
 The text of each GitHub release is taken from here. Starts at 1.1.0 — earlier
 versions were released without written notes.
 
+## Unreleased
+
+### Filter by property
+
+Narrow the journal to one exact property/value pair, such as `type: Secret`.
+The filter is available from the command palette, composes with a calendar
+anchor, and updates when entry metadata changes. It is cleared by `Esc` or the
+scope bar.
+
 ## 1.9.2
 
 ### Add properties from the journal

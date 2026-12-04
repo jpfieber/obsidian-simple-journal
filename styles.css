@@ -889,6 +889,12 @@
   color: var(--text-muted);
 }
 
+.journal-scope-property {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  color: var(--text-muted);
+}
+
 /* A text scope's label, and the reason it is a second class rather than the
    same one: a tag is a token and reads as one — spaced caps, the shape it has
    everywhere else in Obsidian — while a query is the user's own words. Italic

@@ -834,6 +834,26 @@ things in two different places.
 
 ---
 
+# Property Filtering
+
+One command, `Filter journal by property`, offers the scalar property/value
+pairs present in journal entries. Arrays of scalars contribute one choice per
+item. The configured date property and `tag`/`tags` are excluded: date is
+already the timeline axis, and tags have their own filter. The command needs
+only Obsidian's metadata cache; it does not read entry bodies.
+
+Matching is exact and case-sensitive for both property name and value. The
+scope bar names the chosen pair and clears it; `Esc` also clears it. A property
+scope composes with the calendar anchor but replaces any tag or text scope.
+Only one of tag, property/value, or text is active at a time, replacing any
+other active scope, and none is
+persisted. Changes to entry metadata re-evaluate the active property scope.
+
+This is deliberately one property/value pair, not a query builder: no multiple
+properties, multiple values, ranges, or AND/OR rules.
+
+---
+
 # Search
 
 One command, `Search journal`, answering two questions with one list: *take me
@@ -1319,6 +1339,7 @@ Also implemented:
 ```text
 Open calendar
 Filter journal by tag
+Filter journal by property
 Open journal mentions
 Insert journal mentions block
 Search journal
@@ -2052,11 +2073,11 @@ Still NOT to implement:
 * daily summaries
 * weekly/monthly reviews
 * Bases integration
-* advanced filters, except the two scopes described under `# Tags` and
-  `# Search` — one tag or one text query, chosen from one command, never
-  persisted, and never both at once. Specifically still out: query syntax of
-  any kind (quotes, `OR`, exclusion, field prefixes), regular expressions,
-  combining a text scope with a tag scope, saved or recent searches,
+* advanced filters, except the three scopes described under `# Tags`,
+  `# Property Filtering` and `# Search` — one tag, one property/value pair,
+  or one text query, never combined and never persisted. Specifically still
+  out: multiple properties or values, ranges, query syntax of any kind
+  (quotes, `OR`, exclusion, field prefixes), regular expressions, saved or recent searches,
   searching frontmatter or filenames, searching the vault rather than the
   journal, a sort order for results, and highlighting matches inside the
   timeline itself. `semantic search` below is unaffected: `# Search` is

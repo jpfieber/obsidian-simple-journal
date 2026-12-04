@@ -332,7 +332,7 @@ describe("JournalView tag scope", () => {
   });
 
   it("does not add a second Escape listener when onOpen runs again over the view's life", async () => {
-    // Pins the fix, not just its symptom: `setTagScope(null)` on an
+    // Pins the fix, not just its symptom: `setScope(null)` on an
     // already-null scope is idempotent, so a duplicate listener firing twice
     // for one keydown would leave `activeTagScope()` looking correct either
     // way — asserting only that would not catch a regression back to
@@ -341,7 +341,7 @@ describe("JournalView tag scope", () => {
     await h.view.onOpen(); // Same instance, second call — see the constructor's own doc.
     await h.view.setTagScope("therapy");
 
-    const spy = vi.spyOn(h.view, "setTagScope");
+    const spy = vi.spyOn(h.view, "setScope");
     scopeBar(h).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
     expect(spy).toHaveBeenCalledTimes(1);

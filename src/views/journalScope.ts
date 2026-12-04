@@ -4,12 +4,12 @@ import { entryHasTag } from "../journal/entryTags";
 /**
  * What the timeline is currently filtered to, if anything.
  *
- * A SCOPE, never an anchor: neither kind is a point on the chronological
- * axis, so both compose with `anchorDate` rather than competing with it.
+ * A SCOPE, never an anchor: none of these kinds is a point on the chronological
+ * axis, so they compose with `anchorDate` rather than competing with it.
  * Exactly one can be active — setting either replaces the other, which the
  * union makes structural rather than a rule to remember. That is the line
  * that keeps this on the right side of CLAUDE.md's `advanced filters`
- * non-goal: the intersection of two filters is a query builder.
+ * non-goal: intersecting filters is a query builder.
  *
  * NEVER persisted. See `JournalView.scope`.
  *
@@ -19,6 +19,7 @@ import { entryHasTag } from "../journal/entryTags";
  */
 export type JournalScope =
   | { kind: "tag"; tag: string }
+  | { kind: "property"; property: string; value: string; paths: ReadonlySet<string> }
   | {
       kind: "text";
       /** As the user typed it. Shown in the scope bar; re-parsed for matching. */
@@ -30,8 +31,7 @@ export type JournalScope =
        * predicate is "did this entry's body contain the terms", which
        * cannot be answered without reading a file — so it is answered once,
        * by whoever built the scope, and the view only ever asks a set.
-       * Every hot path that filters the timeline stays as cheap as it was
-       * when the only scope was a tag.
+      * Every hot path that filters the timeline stays synchronous.
        */
       paths: ReadonlySet<string>;
     };
@@ -39,7 +39,8 @@ export type JournalScope =
 /** Whether `entry` belongs in the timeline under `scope`. Synchronous, always. */
 export function scopeMatches(scope: JournalScope | null, entry: JournalEntry): boolean {
   if (scope === null) return true;
-  return scope.kind === "tag" ? entryHasTag(entry, scope.tag) : scope.paths.has(entry.file.path);
+  if (scope.kind === "tag") return entryHasTag(entry, scope.tag);
+  return scope.paths.has(entry.file.path);
 }
 
 /**
@@ -48,7 +49,12 @@ export function scopeMatches(scope: JournalScope | null, entry: JournalEntry): b
  * excluding everything else sends the user looking in the wrong place.
  */
 export function scopeEmptyText(scope: JournalScope): string {
-  return scope.kind === "tag"
-    ? `No entries tagged #${scope.tag}.`
-    : `No entries matching “${scope.query}”.`;
+  switch (scope.kind) {
+    case "tag":
+      return `No entries tagged #${scope.tag}.`;
+    case "property":
+      return `No entries with ${scope.property}: ${scope.value}.`;
+    case "text":
+      return `No entries matching “${scope.query}”.`;
+  }
 }

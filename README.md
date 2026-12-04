@@ -103,6 +103,7 @@ Emptied managed folders go to your trash rather than being deleted.
 | `Go to today` | Scrolls the timeline back to the top |
 | `Open calendar` | Reveals the calendar in the sidebar |
 | `Filter journal by tag` | Narrows the timeline to one tag |
+| `Filter journal by property` | Narrows the timeline to one property/value pair |
 | `Search journal` | Finds an entry by the words in it |
 | `Update existing journal entries` | Brings existing entries in line with the folder, filename and date property settings |
 | `Open journal mentions` | Reveals the mentions panel in the sidebar |
@@ -155,6 +156,16 @@ Matching is exact and case-insensitive: filtering by `#work` does not pull in
 The filter is never saved. Restart Obsidian and the journal comes back whole —
 a filter restored at startup would hide most of your journal with no visible
 reason.
+
+## Property filters
+
+`Filter journal by property` lists scalar values currently present in journal
+properties, such as `type: Thought` or `type: Secret`. Choose one pair to
+narrow the timeline; the scope label appears above the entries and can be
+cleared there or with `Esc`. The filter composes with a calendar date anchor,
+replaces any tag or text filter, updates when entry properties change, and is
+never saved across restarts. The configured date property and `tag`/`tags`
+have their own timeline behavior and are not listed.
 
 ## Search
 

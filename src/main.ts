@@ -1,6 +1,7 @@
 import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
 import { EntryRepository, type ReorganizePlan } from "./journal/entryRepository";
 import { collectTags } from "./journal/entryTags";
+import { collectEntryPropertyChoices } from "./journal/entryProperties";
 import { destroyMentionPanels, refreshMentionPanels } from "./mentions/MentionsPanel";
 import { MentionsView, VIEW_TYPE_MENTIONS } from "./mentions/MentionsView";
 import { MENTIONS_BLOCK_SNIPPET, registerMentionsCodeBlock } from "./mentions/mentionsCodeBlock";
@@ -16,6 +17,7 @@ import { SearchModal } from "./views/SearchModal";
 import { ReorganizeModal, reorganizeSummary } from "./views/ReorganizeModal";
 import { entryFolderPath } from "./journal/folderLayout";
 import { TagScopeModal } from "./views/TagScopeModal";
+import { PropertyScopeModal } from "./views/PropertyScopeModal";
 
 export default class JournalEntriesPlugin extends Plugin {
   settings: JournalSettings = { ...DEFAULT_SETTINGS };
@@ -123,6 +125,14 @@ export default class JournalEntriesPlugin extends Plugin {
       name: "Filter journal by tag",
       callback: () => {
         void this.filterByTag();
+      },
+    });
+
+    this.addCommand({
+      id: "filter-journal-by-property",
+      name: "Filter journal by property",
+      callback: () => {
+        void this.filterByProperty();
       },
     });
 
@@ -388,7 +398,7 @@ export default class JournalEntriesPlugin extends Plugin {
       }
 
       const tags = collectTags(this.journal.getEntries());
-      const active = view.activeTagScope();
+      const active = view.activeScope() !== null;
 
       // Nothing to choose and nothing to clear — a prompt would be a dead end.
       if (tags.length === 0 && active === null) {
@@ -396,12 +406,42 @@ export default class JournalEntriesPlugin extends Plugin {
         return;
       }
 
-      new TagScopeModal(this.app, tags, active !== null, (choice) => {
+      new TagScopeModal(this.app, tags, active, (choice) => {
         view.requestTagScope(choice.kind === "clear" ? null : choice.tag);
       }).open();
     } catch (error) {
       console.error("Simple Journal: could not open the tag filter", error);
       new Notice("Could not open the tag filter. See the developer console.");
+    }
+  }
+
+  async filterByProperty(): Promise<void> {
+    try {
+      const view = await this.openJournal();
+      if (!view) {
+        console.error("Simple Journal: the journal view was not available after opening it");
+        new Notice("Could not open the journal.");
+        return;
+      }
+
+      const choices = collectEntryPropertyChoices(
+        this.journal.getEntries(),
+        (entry) => this.app.metadataCache.getFileCache(entry.file)?.frontmatter,
+        [this.settings.dateProperty],
+      );
+      const hasScope = view.activeScope() !== null;
+      if (choices.length === 0 && !hasScope) {
+        new Notice("No filterable properties in the journal yet.");
+        return;
+      }
+
+      new PropertyScopeModal(this.app, choices, hasScope, (choice) => {
+        if ("kind" in choice) view.requestPropertyScope(null);
+        else view.requestPropertyScope(choice.property, choice.value);
+      }).open();
+    } catch (error) {
+      console.error("Simple Journal: could not open the property filter", error);
+      new Notice("Could not open the property filter. See the developer console.");
     }
   }
 

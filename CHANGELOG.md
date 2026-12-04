@@ -3,6 +3,13 @@
 The text of each GitHub release is taken from here. Starts at 1.1.0 — earlier
 versions were released without written notes.
 
+## 1.9.4
+
+### Filter from the Journal menu
+
+Open **Filter by tag** or **Filter by property** directly from the Journal
+view's **More options** menu.
+
 ## 1.9.3
 
 ### Filter by property

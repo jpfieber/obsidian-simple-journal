@@ -3,7 +3,7 @@
 The text of each GitHub release is taken from here. Starts at 1.1.0 — earlier
 versions were released without written notes.
 
-## Unreleased
+## 1.9.3
 
 ### Filter by property
 
